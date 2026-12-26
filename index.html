@@ -748,13 +748,13 @@ function quadroAtend(src) {
     if (atend !== a) return;
     if (!a.rec) {
       a.tela = document.createElement("canvas");
-      a.tela.width = img.width; a.tela.height = img.height;
+      a.tela.width = img.width - img.width % 2; a.tela.height = img.height - img.height % 2;
       a.tela.getContext("2d").drawImage(img, 0, 0);
-      const tipo = ["video/mp4", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
+      const tipo = ["video/mp4;codecs=avc1.42E01E", "video/webm;codecs=vp8", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
       a.rec = new MediaRecorder(a.tela.captureStream(5), { videoBitsPerSecond: 250000, ...(tipo && { mimeType: tipo }) });
       a.rec.ondataavailable = e => a.partes.push(e.data);
       a.rec.onstop = () => baixarVideo(a);
-      a.rec.start(1000);
+      a.rec.start();
     }
     a.tela.getContext("2d").drawImage(img, 0, 0, a.tela.width, a.tela.height);
   };
