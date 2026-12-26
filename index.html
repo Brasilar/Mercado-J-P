@@ -163,6 +163,9 @@
   .venda{display:flex;gap:10px;justify-content:space-between;margin-bottom:10px}
   .venda img{width:38%;align-self:flex-start;border-radius:10px}
   .venda button{margin-top:8px}
+  body.balcao .lucro,body.balcao #previa-lucro,#relatorio td:last-child,#relatorio th:last-child{color:#0f8a4b;font-weight:800}
+  button.pendente{animation:enviar .6s infinite alternate}
+  @keyframes enviar{from{background:#e8710a;color:#fff}to{background:#ffd21f;color:#000;box-shadow:0 0 0 8px #ffd21f66}}
 </style>
 </head>
 <body>
@@ -529,6 +532,7 @@ async function finalizarPedido() {
 }
 
 function novoAtendimento() {
+  avisarAtend(false);
   clearTimeout(temporizador);
   meuPedido = null; pagamento = ""; ultimaEspera = "";
   sessionStorage.removeItem("meuPedido");
@@ -575,7 +579,7 @@ function desenharEspera() {
   $("espera-conteudo").innerHTML = html;
   const fala = p.status === "liberado" ? "Pagamento confirmado. Muito obrigado e volte sempre!"
     : p.status === "cancelado" ? "Pedido cancelado. Fale com o balconista."
-    : p.status === "pix_enviado" ? "Este é o seu QR Code. Faça o pagamento pelo aplicativo do seu banco e aguarde. Seu produto será entregue aqui na janela."
+    : p.status === "pix_enviado" ? `Aponte o seu celular aqui no QR Code. O valor é ${dinheiro(p.total)}. Efetue o pagamento via Pix.`
     : p.pagamento === "Pix" ? "Aguarde o QR Code para efetuar o pagamento."
     : `Pagamento em ${p.pagamento}. Por favor, aguarde. Seu produto está sendo embalado e será entregue aqui na janela.`;
   falar(fala);
@@ -729,6 +733,49 @@ const abrirPeer = async id => {
 const pacote = () => ({ t: "dados", produtos: dados.produtos, meta: dados.meta, pedidos: dados.pedidos });
 const transmitir = msg => conexoes.forEach(c => c.open && c.send(msg));
 
+/* ---------- Gravação do atendimento (só no balcão) ---------- */
+let atend = null;
+const avisarAtend = v => { if (conexao?.open) conexao.send({ t: "atend", v }); };
+function iniciarAtend() {
+  terminarAtend();
+  atend = { partes: [], rec: null, pedido: "", limite: setTimeout(terminarAtend, 5 * 60000) };
+}
+function quadroAtend(src) {
+  const a = atend;
+  if (!a || !window.MediaRecorder) return;
+  const img = new Image();
+  img.onload = () => {
+    if (atend !== a) return;
+    if (!a.rec) {
+      a.tela = document.createElement("canvas");
+      a.tela.width = img.width; a.tela.height = img.height;
+      a.tela.getContext("2d").drawImage(img, 0, 0);
+      const tipo = ["video/mp4", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
+      a.rec = new MediaRecorder(a.tela.captureStream(5), { videoBitsPerSecond: 250000, ...(tipo && { mimeType: tipo }) });
+      a.rec.ondataavailable = e => a.partes.push(e.data);
+      a.rec.onstop = () => baixarVideo(a);
+      a.rec.start(1000);
+    }
+    a.tela.getContext("2d").drawImage(img, 0, 0, a.tela.width, a.tela.height);
+  };
+  img.src = src;
+}
+function terminarAtend() {
+  const a = atend; atend = null;
+  if (!a) return;
+  clearTimeout(a.limite);
+  if (a.rec?.state === "recording") a.rec.stop();
+}
+function baixarVideo(a) {
+  const tipo = a.rec.mimeType || "video/webm";
+  const d = new Date(), n = x => String(x).padStart(2, "0");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob(a.partes, { type: tipo }));
+  link.download = `atendimento_${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())}_${n(d.getHours())}-${n(d.getMinutes())}-${n(d.getSeconds())}${a.pedido}.${tipo.includes("mp4") ? "mp4" : "webm"}`;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
 async function ligarBalcao() {
   if (!chaveLoja) { chaveLoja = novoId() + novoId(); localStorage.setItem("mercado_loja", chaveLoja); }
   peer = await abrirPeer(idLoja());
@@ -738,16 +785,17 @@ async function ligarBalcao() {
     c.on("data", async m => {
       if (m.t === "foto") {
         if (!String(m.img).startsWith("data:image/jpeg")) return;
-        $("video").src = m.img; ligarBalcao.ultimaFoto = Date.now(); $("cam-status").textContent = "📹 Cliente ao vivo";
+        quadroAtend(m.img); $("video").src = m.img; ligarBalcao.ultimaFoto = Date.now(); $("cam-status").textContent = "📹 Cliente ao vivo";
         clearTimeout(ligarBalcao.semImagem);
         ligarBalcao.semImagem = setTimeout(() => $("cam-status").textContent = "Sem imagem do cliente.", 4000);
         return;
       }
+      if (m.t === "atend") return m.v ? iniciarAtend() : terminarAtend();
       if (m.t === "evento") return narrar(String(m.texto).slice(0, 600));
       // o cliente só pode criar um pedido novo ou cancelar o dele
       if (m.t !== "salvar" || m.c !== "pedidos" || !m.v) return;
       const antigo = dados.pedidos[m.id];
-      if (!antigo && m.v.status === "novo") { guardarFoto(m.id); await banco.salvar("pedidos", m.id, m.v); }
+      if (!antigo && m.v.status === "novo") { guardarFoto(m.id); if (atend) atend.pedido = "_pedido" + Number(m.v.numero); await banco.salvar("pedidos", m.id, m.v); }
       else if (antigo?.status === "novo" && m.v.status === "cancelado") await banco.salvar("pedidos", m.id, { ...antigo, status: "cancelado" });
     });
   });
@@ -915,7 +963,7 @@ function desenharPedidos() {
         <textarea rows="3" placeholder="Cole aqui o código gerado no app do seu banco">${esc(p.pixCodigo || "")}</textarea>
         <label>ou anexe a imagem do QR Code</label>
         <input type="file" accept="image/*" data-qr>
-        <button data-enviar>📤 Enviar Pagamento para o Cliente</button>
+        <button data-enviar class="${imagensQR[id] ? "pendente" : ""}">${p.status === "pix_enviado" && !imagensQR[id] ? "✔ Enviado ao cliente" : "📤 Enviar Pagamento para o Cliente"}</button>
         ${p.status === "pix_enviado" ? '<p class="sub">✔ Enviado. Confira no banco antes de liberar.</p>' : ""}` : ""}
       <button class="verde" data-liberar>Concluir / Liberar Pedido</button>
       <button data-recusar>Cancelar pedido</button>`;
@@ -933,7 +981,10 @@ async function acaoPedido(botao) {
     const codigo = cartao.querySelector("textarea").value.trim();
     const imagem = imagensQR[id] || p.pixImagem || "";
     if (!codigo && !imagem) return avisar("Cole o código Pix ou anexe o QR Code.");
-    await banco.salvar("pedidos", id, { ...p, status: "pix_enviado", pixCodigo: codigo, pixImagem: imagem });
+    delete imagensQR[id];
+    try { await banco.salvar("pedidos", id, { ...p, status: "pix_enviado", pixCodigo: codigo, pixImagem: imagem }); }
+    catch (e) { imagensQR[id] = imagem; return; }
+    botao.classList.remove("pendente"); botao.textContent = "✔ Enviado ao cliente";
     avisar("Pagamento enviado para o cliente.");
   } else if (botao.hasAttribute("data-liberar")) {
     if (!confirm(`O pagamento de ${dinheiro(p.total)} foi confirmado?`)) return;
@@ -956,7 +1007,7 @@ function desenharProdutos() {
     return `<div class="card item-adm">
       <img src="${esc(p.foto)}" alt="">
       <div><b>${esc(p.nome)}</b><br>
-        <span class="sub">${esc(categoriaDe(id, p))} · Real ${dinheiro(custo)} · Venda ${dinheiro(p.preco)} · Lucro ${dinheiro(p.preco - custo)}</span></div>
+        <span class="sub">${esc(categoriaDe(id, p))} · Real ${dinheiro(custo)} · Venda ${dinheiro(p.preco)} · <b class="lucro">Lucro ${dinheiro(p.preco - custo)}</b></span></div>
       <button data-editar="${esc(id)}" aria-label="Editar">✏️</button>
       <button data-apagar="${esc(id)}" aria-label="Apagar">🗑️</button>
     </div>`;
@@ -1040,12 +1091,12 @@ function desenharVendas() {
       const linhas = v.itens.map(i => `${i.qtd} ${i.unidade || "unidade"} - ${i.nome}: ${dinheiro(i.preco * i.qtd)}`);
       const resumo = [`Bruto: ${dinheiro(b)}`, `Reposição: ${dinheiro(c)}`, `Lucro: ${dinheiro(b - c)}`, `Pagamento: ${v.pagamento}`];
       textosVenda[id] = [quando, ...linhas, ...resumo].join("\n");
-      return `<div class="card venda"><div><h3>${quando}</h3>${[...linhas, ...resumo].map(l => `<p>${esc(l)}</p>`).join("")}
+      return `<div class="card venda"><div><h3>${quando}</h3>${[...linhas, ...resumo].map(l => `<p class="${l.startsWith("Lucro") ? "lucro" : ""}">${esc(l)}</p>`).join("")}
         <button data-copia="${esc(id)}">📋 Copiar</button></div>
         ${fotos[id] ? `<img src="${esc(fotos[id].img)}" alt="Cliente">` : '<span class="sub">Sem foto</span>'}</div>`;
     });
   $("vendas-lista").innerHTML = (blocos.join("") || '<p class="sub">Nenhuma venda neste período.</p>')
-    + `<div class="resumo"><div class="card">Valor bruto<span>${dinheiro(bruto)}</span></div><div class="card">Reposição<span>${dinheiro(custo)}</span></div><div class="card">Lucro<span>${dinheiro(bruto - custo)}</span></div></div>`;
+    + `<div class="resumo"><div class="card">Valor bruto<span>${dinheiro(bruto)}</span></div><div class="card">Reposição<span>${dinheiro(custo)}</span></div><div class="card">Lucro<span class="lucro">${dinheiro(bruto - custo)}</span></div></div>`;
 }
 // à meia-noite começa uma nova soma
 let hojeAtual = diaLocal(Date.now());
@@ -1065,7 +1116,7 @@ function desenharRelatorio() {
     <div class="resumo">
       <div class="card">Vendido no dia (bruto)<span>${dinheiro(r.bruto)}</span><small class="sub">${r.qtdVendas} venda(s)</small></div>
       <div class="card">🔁 Separar para repor<span style="color:var(--verm)">${dinheiro(r.custo)}</span></div>
-      <div class="card">💰 Lucro que sobrou<span style="color:var(--verde)">${dinheiro(r.bruto - r.custo)}</span></div>
+      <div class="card">💰 Lucro que sobrou<span class="lucro">${dinheiro(r.bruto - r.custo)}</span></div>
     </div>
     <p>Crédito: <b>${dinheiro(r.pag["Crédito"])}</b> · Débito: <b>${dinheiro(r.pag["Débito"])}</b> · Pix: <b>${dinheiro(r.pag["Pix"])}</b> · Dinheiro: <b>${dinheiro(r.pag["Dinheiro"])}</b></p>
     <div class="card tabela" style="margin-top:12px">
@@ -1125,6 +1176,7 @@ function ligarEventos() {
     else if (d.pag) { pagamento = d.pag; desenharCliente(); falar(`Você escolheu ${d.pag}. Agora toque em Confirmar pagamento.`); $("finalizar").scrollIntoView(); apontar("#finalizar", "👇", true); }
     else if (b.id === "comecar") {
       $("boas-vindas").hidden = true;
+      avisarAtend(true);
       somCliente ||= new (window.AudioContext || window.webkitAudioContext)(); somCliente.resume();
       manterLigada(); setTimeout(ligarCamera, 1500);
       tutorial();
@@ -1183,7 +1235,9 @@ function ligarEventos() {
   $("lista-pedidos").addEventListener("change", async ev => {
     if (!ev.target.hasAttribute("data-qr") || !ev.target.files[0]) return;
     const id = ev.target.closest(".pedido").dataset.id;
-    try { imagensQR[id] = await reduzirImagem(ev.target.files[0], 600); avisar("QR anexado. Toque em Enviar."); }
+    try { imagensQR[id] = await reduzirImagem(ev.target.files[0], 600); avisar("QR anexado. Toque em Enviar.");
+      const enviar = document.querySelector(`.pedido[data-id="${id}"] [data-enviar]`);
+      enviar.classList.add("pendente"); enviar.textContent = "📤 Enviar Pagamento para o Cliente"; }
     catch (e) { avisar("Imagem inválida."); }
   });
 
