@@ -735,7 +735,8 @@ const transmitir = msg => conexoes.forEach(c => c.open && c.send(msg));
 
 /* ---------- Gravação do atendimento (só no balcão) ---------- */
 let atend = null;
-const avisarAtend = v => { if (conexao?.open) conexao.send({ t: "atend", v }); };
+let emAtendimento = false;
+const avisarAtend = v => { emAtendimento = v; if (conexao?.open) conexao.send({ t: "atend", v }); };
 function iniciarAtend() {
   terminarAtend();
   atend = { partes: [], rec: null, pedido: "", limite: setTimeout(terminarAtend, 5 * 60000) };
@@ -750,8 +751,10 @@ function quadroAtend(src) {
       a.tela = document.createElement("canvas");
       a.tela.width = img.width - img.width % 2; a.tela.height = img.height - img.height % 2;
       a.tela.getContext("2d").drawImage(img, 0, 0);
-      const tipo = ["video/mp4;codecs=avc1.42E01E", "video/webm;codecs=vp8", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
-      a.rec = new MediaRecorder(a.tela.captureStream(5), { videoBitsPerSecond: 250000, ...(tipo && { mimeType: tipo }) });
+      const imagem = a.tela.captureStream(5), faixas = [...imagem.getVideoTracks()];
+      if (audio) { audio.resume(); a.som = audio.createMediaStreamDestination(); faixas.push(...a.som.stream.getAudioTracks()); }
+      const tipo = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/webm;codecs=vp8,opus", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
+      a.rec = new MediaRecorder(new MediaStream(faixas), { videoBitsPerSecond: 1500000, audioBitsPerSecond: 64000, ...(tipo && { mimeType: tipo }) });
       a.rec.ondataavailable = e => a.partes.push(e.data);
       a.rec.onstop = () => baixarVideo(a);
       a.rec.start();
@@ -791,6 +794,7 @@ async function ligarBalcao() {
         return;
       }
       if (m.t === "atend") return m.v ? iniciarAtend() : terminarAtend();
+      if (m.t === "voz") return vozAtend(m.pcm);
       if (m.t === "evento") return narrar(String(m.texto).slice(0, 600));
       // o cliente só pode criar um pedido novo ou cancelar o dele
       if (m.t !== "salvar" || m.c !== "pedidos" || !m.v) return;
@@ -822,10 +826,39 @@ function vigiar() {
   if (modo() !== "cliente" || !chaveLoja || Date.now() - ultimoSinal < 10000) return;
   ligado = false; desenharPlaca(); ligarCliente();
 }
+let microfone;
+function enviarVoz() {
+  if (microfone || !somCliente || !camera?.getAudioTracks().length) return;
+  const fonte = somCliente.createMediaStreamSource(new MediaStream(camera.getAudioTracks()));
+  microfone = somCliente.createScriptProcessor(4096, 1, 1);
+  microfone.onaudioprocess = e => {
+    if (!emAtendimento || !ligado || !conexao?.open || conexao.dataChannel?.bufferedAmount > 300000) return;
+    const x = e.inputBuffer.getChannelData(0), passo = somCliente.sampleRate / 16000;
+    const pcm = new Int16Array(Math.floor(x.length / passo));
+    for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-1, Math.min(1, x[Math.floor(i * passo)])) * 32767;
+    conexao.send({ t: "voz", pcm: pcm.buffer });
+  };
+  fonte.connect(microfone);
+  microfone.connect(somCliente.destination);   // não toca nada, só mantém ativo
+}
+function vozAtend(bytes) {
+  const a = atend;
+  if (!a?.som) return;
+  const pcm = new Int16Array(new Uint8Array(bytes).slice().buffer);
+  if (!pcm.length) return;
+  const trecho = audio.createBuffer(1, pcm.length, 16000), canal = trecho.getChannelData(0);
+  pcm.forEach((v, i) => canal[i] = v / 32767);
+  const fonte = audio.createBufferSource();
+  fonte.buffer = trecho; fonte.connect(a.som);   // vai só para a gravação
+  a.prox = Math.max(a.prox || 0, audio.currentTime + 0.1);
+  fonte.start(a.prox); a.prox += trecho.duration;
+}
 async function ligarCamera() {
   try {
     if (camera?.getVideoTracks()[0].readyState === "ended") { camera = null; }
-    camera ||= await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } } });
+    const pedir = comSom => navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 12, max: 15 } }, audio: comSom && { echoCancellation: true, noiseSuppression: true } });
+    camera ||= await pedir(true).catch(() => pedir(false));   // sem microfone, segue só com imagem
+    enviarVoz();
     enviarCamera();
   }
   catch (e) { avisar("Câmera não liberada. Toque em Permitir."); }
@@ -841,11 +874,11 @@ function enviarCamera() {
   olho.play().catch(() => {});
   envio ||= setInterval(() => {
     // se a internet atrasar, pula a foto em vez de acumular
-    if (!ligado || !conexao?.open || !olho.videoWidth || conexao.dataChannel?.bufferedAmount > 30000) return;
-    quadro.width = 320;
-    quadro.height = Math.round(320 * olho.videoHeight / olho.videoWidth);
+    if (!ligado || !conexao?.open || !olho.videoWidth || conexao.dataChannel?.bufferedAmount > 150000) return;
+    quadro.width = emAtendimento ? Math.min(640, olho.videoWidth) : 320;
+    quadro.height = Math.round(quadro.width * olho.videoHeight / olho.videoWidth);
     quadro.getContext("2d").drawImage(olho, 0, 0, quadro.width, quadro.height);
-    conexao.send({ t: "foto", img: quadro.toDataURL("image/jpeg", 0.5) });
+    conexao.send({ t: "foto", img: quadro.toDataURL("image/jpeg", emAtendimento ? 0.75 : 0.5) });
   }, 200);
 }
 async function tocarAudio(bytes) {
@@ -965,8 +998,17 @@ function desenharPedidos() {
         <input type="file" accept="image/*" data-qr>
         <button data-enviar class="${imagensQR[id] ? "pendente" : ""}">${p.status === "pix_enviado" && !imagensQR[id] ? "✔ Enviado ao cliente" : "📤 Enviar Pagamento para o Cliente"}</button>
         ${p.status === "pix_enviado" ? '<p class="sub">✔ Enviado. Confira no banco antes de liberar.</p>' : ""}` : ""}
+      ${p.pagamento === "Dinheiro" ? `
+        <label>Valor que o cliente entregou (R$)</label>
+        <input type="text" inputmode="decimal" data-recebido placeholder="Ex.: 50,00" style="font-size:1.4rem">
+        <p data-troco style="font-size:1.6rem;font-weight:900;margin:8px 0"></p>` : ""}
       <button class="verde" data-liberar>Concluir / Liberar Pedido</button>
       <button data-recusar>Cancelar pedido</button>`;
+    const recebido = el.querySelector("[data-recebido]");
+    if (recebido) recebido.oninput = () => {
+      const v = paraCentavos(recebido.value), saida = el.querySelector("[data-troco]");
+      saida.textContent = !recebido.value || isNaN(v) ? "" : v < p.total ? `Faltam ${dinheiro(p.total - v)}` : `Troco: ${dinheiro(v - p.total)}`;
+    };
   });
 }
 
@@ -1068,7 +1110,11 @@ function guardarFoto(id) {
   if (Date.now() - (ligarBalcao.ultimaFoto || 0) > 4000) return;
   const limite = Date.now() - 30 * 864e5;
   const lista = Object.entries(lerFotos()).filter(([, x]) => x.t > limite);
-  lista.push([id, { t: Date.now(), img: $("video").src }]);
+  const mini = document.createElement("canvas"), foto = $("video");
+  if (!foto.naturalWidth) return;
+  mini.width = 320; mini.height = Math.round(320 * foto.naturalHeight / foto.naturalWidth);
+  mini.getContext("2d").drawImage(foto, 0, 0, mini.width, mini.height);
+  lista.push([id, { t: Date.now(), img: mini.toDataURL("image/jpeg", 0.6) }]);
   try { localStorage.setItem("mercado_fotos", JSON.stringify(Object.fromEntries(lista.slice(-100)))); } catch (e) {}
 }
 function intervalo() {
