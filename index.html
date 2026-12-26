@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mercado - Autoatendimento</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#08132b">
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 <style>
   :root{--verde:#0f8a4b;--verde-esc:#0a6437;--verm:#d63b3b;--amar:#ffb020;--fundo:#f3f5f4;--texto:#17201b;--cinza:#66756d;--borda:#dde4e0}
   *{box-sizing:border-box;margin:0;padding:0}
@@ -717,6 +720,8 @@ async function manterLigada() {
   try { trava = await navigator.wakeLock?.request("screen"); } catch (e) {}
 }
 document.addEventListener("visibilitychange", manterLigada);
+manterLigada();
+setInterval(manterLigada, 10000);
 document.addEventListener("click", manterLigada);
 
 /* ---------- Ligação entre os dois celulares, câmera e áudio ---------- */
