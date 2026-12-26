@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mercado - Autoatendimento</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap">
+<style>
+  :root{--verde:#0f8a4b;--verde-esc:#0a6437;--verm:#d63b3b;--amar:#ffb020;--fundo:#f3f5f4;--texto:#17201b;--cinza:#66756d;--borda:#dde4e0}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fundo);color:var(--texto)}
+  [hidden]{display:none!important}
+  button,input,textarea{font:inherit}
+  button{cursor:pointer;border:0;border-radius:12px;padding:12px 18px;font-weight:700;background:#e6ebe8;color:var(--texto)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .verde{background:var(--verde);color:#fff}.verm{background:var(--verm);color:#fff}
+  .grande{width:100%;padding:18px;font-size:1.2rem}
+  input,textarea{width:100%;padding:12px;border:2px solid var(--borda);border-radius:10px;background:#fff}
+  label{display:block;font-weight:600;margin:10px 0 4px}
+  header{background:var(--verde-esc);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  header h1{font-size:1.3rem}
+  #status{font-size:.8rem;background:#ffffff26;padding:5px 10px;border-radius:20px}
+  .card{background:#fff;border:1px solid var(--borda);border-radius:16px;padding:16px}
+  .wrap{max-width:1200px;margin:0 auto;padding:16px}
+  .sub{color:var(--cinza);font-size:.9rem}
+
+  /* Escolha de modo */
+  #tela-inicio .wrap{max-width:520px;display:grid;gap:14px;margin-top:30px}
+
+  /* Cliente: tudo cabe em uma tela só, apenas os produtos rolam */
+  body.cliente{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  body.cliente header{padding:6px 12px}
+  body.cliente header h1{font-size:1rem}
+  body.cliente #status{font-size:.65rem;padding:3px 8px}
+  #tela-cliente{flex:1;min-height:0}
+  #ouvir{padding:3px 10px;border-radius:20px}
+  #comecar{width:min(75vw,300px);aspect-ratio:1;border-radius:50%;font-size:2.2rem;box-shadow:0 0 0 12px #ffffff33}
+  .layout{display:grid;width:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px;height:100%;max-width:1100px;margin:0 auto;padding:8px}
+  .area-produtos{min-width:0;display:flex;flex-direction:column;min-height:0;gap:6px}
+  .categorias{display:flex;gap:5px;overflow-x:auto;flex-shrink:0;scrollbar-width:none}
+  .categorias button{flex-shrink:0;font-size:.72rem;padding:5px 10px;border-radius:20px}
+  .categorias button.ativo{background:var(--verde);color:#fff}
+  .vitrine{flex:1;min-height:0;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;border-radius:16px;scrollbar-width:none}
+  .produto{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column;padding:8px;text-align:center}
+  .produto img{flex:1;min-height:0;width:100%;object-fit:contain;border-radius:10px;background:#eef2ef}
+  .produto h3{margin-top:4px;font-size:1.05rem}
+  .dica{font-size:.7rem;color:var(--cinza)}
+  .preco{color:var(--verde);font-weight:800;font-size:1.3rem}
+  .qtd{display:flex;align-items:center;justify-content:center;gap:28px;margin-top:4px}
+  .qtd button{width:56px;height:48px;font-size:1.8rem;padding:0}
+  .qtd strong{font-size:1.5rem}
+  .carrinho{padding:10px 12px}
+  #itens-carrinho{max-height:58px;overflow-y:auto;font-size:.85rem}
+  #itens-carrinho .linha{padding:2px 0}
+  .carrinho .total{font-size:1.3rem;margin:4px 0 6px}
+  .linha{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--borda)}
+  .total{display:flex;justify-content:space-between;font-size:1.6rem;font-weight:800;margin:14px 0}
+  .pagamentos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}
+  .pagamentos button{padding:8px 2px;font-size:.9rem;border:3px solid transparent}
+  .carrinho .grande{padding:12px}
+  .pagamentos button.ativo{border-color:var(--verde);background:#dff3e8}
+
+  /* Janela de espera */
+  .overlay{position:fixed;inset:0;background:#0b1a12e6;display:flex;align-items:center;justify-content:center;padding:16px;z-index:10;overflow:auto}
+  .overlay .card{width:100%;max-width:440px;text-align:center;max-height:100%;overflow:auto}
+  .overlay h2{margin-bottom:8px}
+  .numero{font-size:3.5rem;font-weight:900;color:var(--verde)}
+  .qr{display:flex;justify-content:center;margin:12px 0}
+  .qr img,.qr canvas{max-width:240px;width:100%;height:auto}
+  .qr canvas + img{max-width:240px}
+
+  /* Balcão */
+  nav{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  nav button.ativo{background:var(--verde);color:#fff}
+  .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
+  .pedido{border:3px solid var(--borda)}
+  .pedido.novo{border-color:var(--amar);animation:pisca 1s infinite alternate}
+  @keyframes pisca{to{box-shadow:0 0 0 7px #ffb02066}}
+  .selo{display:inline-block;background:#eef2ef;border-radius:8px;padding:4px 10px;font-weight:700;margin:6px 0}
+  .pedido button{width:100%;margin-top:8px}
+  .item-adm{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+  .item-adm img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+  .item-adm div{flex:1;min-width:0}
+  .resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
+  .resumo .card span{font-size:1.7rem;font-weight:900;display:block}
+  .tabela{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:9px;border-bottom:1px solid var(--borda);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+
+  #aviso{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#17201b;color:#fff;padding:12px 20px;border-radius:12px;z-index:20;max-width:92%}
+
+  /* Tablet, computador ou celular deitado: produto à esquerda, pagamento à direita */
+  @media(min-width:800px),(orientation:landscape) and (min-width:560px){
+    .layout{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) 300px}
+    .carrinho{overflow-y:auto;min-height:0}
+    #itens-carrinho{max-height:35vh}
+  }
+  select{width:100%;padding:12px;border:2px solid var(--borda);border-radius:10px;background:#fff;font:inherit}
+  @media print{
+    header,nav,.nao-imprimir,#aviso{display:none!important}
+    body{background:#fff}
+  }
+  #boas-vindas{flex-direction:column;justify-content:flex-start;gap:28px;background:#08132b;color:#fff;text-align:center}
+  #placa{width:100%;max-width:440px;padding:18px;border-radius:16px;background:var(--verde);font:900 2.4rem Outfit,sans-serif}
+  .fechado #placa{background:var(--verm)}
+  #comecar{margin-top:6vh;animation:piscar .8s infinite alternate}
+  #comecar:disabled{animation:none;background:#777}
+  #mao{font-size:5rem;animation:apertar 1s infinite;pointer-events:none;margin-top:-70px}
+  .fechado #mao{display:none}
+  @keyframes piscar{to{filter:brightness(1.7);box-shadow:0 0 0 24px #3dfc8c44}}
+  @keyframes apertar{50%{transform:translateY(-28px) scale(.85)}}
+  #guia{position:fixed;z-index:15;font-size:3.6rem;pointer-events:none;translate:-50% 0;animation:apertar 1s infinite}
+  .alvo{outline:5px solid var(--amar);outline-offset:-2px}
+  #tela-pag{position:fixed;inset:0;z-index:9;overflow:auto;padding:20px 16px;text-align:center;color:#fff;background:linear-gradient(#16305a,#08132b);font-family:Outfit,system-ui,sans-serif}
+  #tela-pag>*{max-width:460px;margin-inline:auto}
+  #total-pag{font-size:3.6rem;font-weight:900;color:#3dfc8c}
+  #pagamentos button{display:block;width:100%;margin-bottom:12px;padding:14px 18px;text-align:left;background:#fff;color:#0b1a3a;border-left:10px solid var(--c)}
+  #pagamentos b{display:block;font-size:1.35rem}#pagamentos span{font-weight:400}
+  #pagamentos button.ativo{background:#c9ffe0;outline:4px solid #3dfc8c}
+  #voltar{margin-top:12px;background:none;color:#f3dfa6;border:2px solid #c9a75c}
+  #video{width:100%;max-height:40vh;background:#000;border-radius:14px}
+  #carro{font-size:min(7rem,18vh);line-height:1}
+  #placa{background:none!important;color:#3dfc8c;font-size:min(4rem,13vw);padding:0;margin-top:-20px}
+  .fechado #placa{color:#ff5a5a}
+  #comecar{width:min(65vw,38vh,300px)!important;flex-shrink:0}
+  @media(max-height:520px){#boas-vindas{gap:8px}#comecar{margin-top:0}#mao{font-size:3rem;margin-top:-45px}}
+  #registro{max-height:130px;overflow:auto;margin-top:8px;font-size:.9rem}
+  #comecar:disabled{opacity:1}
+  @keyframes arrasta-lado{0%{transform:translateX(100px)}80%,100%{transform:translateX(-100px)}}
+  @keyframes arrasta-cima{0%{transform:translateY(60px)}80%,100%{transform:translateY(-150px)}}
+  .qtd [data-mais]{outline:4px solid var(--amar);outline-offset:3px}
+  .qtd [data-mais]{position:relative;overflow:visible}
+  .ensina-mais .qtd [data-mais]::after{content:"👆";position:absolute;left:55%;top:55%;font-size:2.8rem;line-height:1;pointer-events:none;animation:apertar 1s infinite}
+  #topo{position:sticky;top:0;z-index:5;background:var(--fundo);padding:6px 0}
+  #video{display:block;width:100%;height:36vh;object-fit:contain;background:#000;border-radius:14px}
+  #topo div{display:flex;justify-content:center;align-items:center;gap:24px;margin-top:6px}
+  #falar-cliente{width:82px;height:82px;border-radius:50%;padding:0;font-size:.95rem}
+  #loja{font-size:.85rem;padding:8px 14px;border-radius:20px}
+  #comecar.fechou:disabled{background:var(--verm);color:#fff}
+  #espera{background:linear-gradient(#16305a,#08132b);font-family:Outfit,system-ui,sans-serif}
+  #espera .card{background:none;border:0;color:#fff}
+  #espera h2{font-size:1.8rem;margin:14px 0}
+  #espera .numero{color:#3dfc8c;font-size:2.8rem}
+  #espera .grande{margin-top:10px}
+  #espera .qr{background:#fff;border-radius:16px;padding:14px}
+  .icone{font-size:6rem;margin-top:20px}
+  .roda{position:relative;width:170px;height:170px;margin:26px auto 8px;display:grid;place-items:center;font-size:4.5rem}
+  .roda::before{content:"";position:absolute;inset:0;border-radius:50%;border:10px solid #ffffff22;border-top-color:#3dfc8c;animation:girar 1.2s linear infinite}
+  .roda span{animation:apertar 1.4s infinite}
+  @keyframes girar{to{rotate:360deg}}
+  .pontos i{display:inline-block;width:14px;height:14px;margin:6px;border-radius:50%;background:#3dfc8c;animation:apertar 1s infinite}
+  .pontos i:nth-child(2){animation-delay:.15s}.pontos i:nth-child(3){animation-delay:.3s}
+  #espera .cancelar{margin-top:28px;background:none;color:#ff9b9b;border:2px solid #ff9b9b}
+  body.balcao{--verde:#e8710a;--verde-esc:#b85500}
+  body.balcao #status:empty{display:none}
+  body.balcao .pedido .total span:last-child{color:#0f8a4b;font-size:2rem}
+  body.balcao #falar-cliente{background:none;color:inherit;font-size:3.2rem}
+  body.balcao #falar-cliente.verm{outline:4px solid var(--verm)}
+  body.balcao #loja{width:78px;height:78px;border-radius:50%;padding:0;background:#0f8a4b;color:#fff}
+  body.balcao #loja.verm{background:var(--verm)}
+  #cam-status,#registro{display:none}
+  .venda{display:flex;gap:10px;justify-content:space-between;margin-bottom:10px}
+  .venda img{width:38%;align-self:flex-start;border-radius:10px}
+  .venda button{margin-top:8px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛒 Meu Mercado</h1>
+  <span id="status">Carregando...</span>
+  <button id="ouvir" aria-label="Ouvir instruções" hidden>🔊</button>
+</header>
+
+<!-- ===================== TELA INICIAL ===================== -->
+<section id="tela-inicio" hidden>
+  <div class="wrap">
+    <button class="verde grande" data-ir="cliente">🧍 Tela do Cliente</button>
+    <button class="grande" data-ir="balcao">👨‍💼 Tela do Balconista</button>
+    <p class="sub">Para testar: abra este arquivo em duas abas, uma em cada modo.</p>
+  </div>
+</section>
+
+<!-- ===================== CLIENTE ===================== -->
+<section id="tela-cliente" hidden>
+  <div class="wrap layout">
+    <div class="area-produtos">
+      <div class="categorias" id="categorias"></div>
+      <div class="vitrine" id="vitrine"></div>
+    </div>
+    <aside class="card carrinho">
+      <div id="itens-carrinho"></div>
+      <div class="total"><span>Total</span><span id="total"></span></div>
+      <button class="verde grande" id="continuar" disabled>Continuar</button>
+    </aside>
+  </div>
+  <div id="tela-pag" hidden>
+    <h2>Escolha a forma de pagamento</h2><div id="total-pag"></div>
+    <div id="pagamentos"><button data-pag="Pix" style="--c:#32bcad"><b>💠 Pix</b><span>Pague lendo o QR Code com o celular</span></button><button data-pag="Dinheiro" style="--c:#2e7d32"><b>💵 Dinheiro</b><span>Pague em notas ou moedas ao balconista</span></button><button data-pag="Débito" style="--c:#1565c0"><b>💳 Cartão de débito</b><span>Pague com débito e será descontado do saldo da sua conta</span></button><button data-pag="Crédito" style="--c:#7b1fa2"><b>💳 Cartão de crédito</b><span>Pague com crédito e pague a fatura no próximo mês</span></button></div>
+    <button class="verde grande" id="finalizar" disabled>Confirmar pagamento</button>
+    <button id="voltar">Voltar aos produtos</button>
+  </div>
+  <div class="overlay" id="boas-vindas" hidden>
+    <div id="carro">🛒</div>
+    <div id="placa">ABERTO</div>
+    <button class="verde" id="comecar">APERTE<br>AQUI</button>
+    <div id="mao">👆</div>
+  </div>
+  <div class="overlay" id="espera" hidden><div class="card" id="espera-conteudo"></div></div>
+</section>
+
+<!-- ===================== BALCONISTA ===================== -->
+<section id="tela-balcao" hidden>
+  <div class="wrap" id="login">
+    <form class="card" id="form-pin" style="max-width:360px;margin:30px auto">
+      <label for="pin">Senha do balconista</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+      <button class="verde grande" style="margin-top:12px">Entrar</button>
+    </form>
+  </div>
+
+  <div class="wrap" id="painel" hidden>
+
+    <div id="topo" class="nao-imprimir">
+      <img id="video" alt="">
+      <div><button class="verde" id="falar-cliente" aria-label="Falar com o cliente">🎤</button><button id="loja"></button></div>
+    </div>
+    <p class="sub" id="cam-status">Aguardando a câmera do cliente...</p>
+    <div id="registro"></div>
+    <button id="link" style="margin:8px 0 14px">🔗 Copiar link do cliente</button>
+
+    <nav>
+      <button data-aba="pedidos" class="ativo">🔔 Pedidos</button>
+      <button data-aba="produtos">📦 Produtos</button>
+      <button data-aba="relatorio">📊 Relatório do dia</button>
+      <button data-aba="vendas">🧾 Relatório das vendas</button>
+      <button id="testar-som">🔔 Testar som</button>
+    </nav>
+
+    <div id="aba-pedidos">
+      <p class="sub" id="sem-pedidos">Nenhum pedido no momento.</p>
+      <div class="grade" id="lista-pedidos"></div>
+    </div>
+
+    <div id="aba-produtos" hidden>
+      <div class="grade">
+        <form class="card" id="form-produto">
+          <h2 id="titulo-form">Novo produto</h2>
+          <label for="p-nome">Nome</label>
+          <input id="p-nome" required maxlength="60">
+          <label for="p-categoria">Categoria</label>
+          <select id="p-categoria"></select>
+          <label for="p-unidade">Vendido por</label>
+          <select id="p-unidade"><option>unidade</option><option>lata</option><option>garrafa</option><option>litro</option><option>quilo</option><option>pacote</option><option>caixa</option></select>
+          <label for="p-custo">Valor real (quanto você paga)</label>
+          <input id="p-custo" required inputmode="decimal" placeholder="3,50">
+          <label for="p-venda">Valor de venda</label>
+          <input id="p-venda" required inputmode="decimal" placeholder="5,00">
+          <p class="sub" id="previa-lucro"></p>
+          <label for="p-foto">Foto (câmera ou galeria)</label>
+          <input id="p-foto" type="file" accept="image/*">
+          <button class="verde grande" style="margin-top:14px">Salvar produto</button>
+          <button type="button" id="cancelar-edicao" style="margin-top:8px;width:100%" hidden>Cancelar edição</button>
+        </form>
+        <div id="lista-produtos"></div>
+      </div>
+    </div>
+
+    <div id="aba-vendas" hidden>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <select id="periodo"><option value="dia">Dia</option><option value="semana">Semana</option><option value="mes">Mês</option></select>
+        <input type="date" id="data-vendas">
+      </div>
+      <div id="vendas-lista"></div>
+    </div>
+
+    <div id="aba-relatorio" hidden>
+      <div class="nao-imprimir" style="max-width:240px">
+        <label for="data-rel">Dia</label>
+        <input type="date" id="data-rel">
+      </div>
+      <div id="relatorio"></div>
+      <div class="nao-imprimir" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button id="copiar-lista">📋 Copiar lista de reposição</button>
+        <button onclick="window.print()">🖨️ Imprimir</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="aviso" hidden></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   1) CONFIGURAÇÃO  —  EDITE SÓ AQUI
+   ===================================================================== */
+
+// Senha da tela do balconista
+const SENHA_BALCAO = "1234";
+
+// Para usar DOIS APARELHOS, cole aqui os dados do seu projeto Firebase.
+// Deixando vazio, funciona em modo teste (duas abas no mesmo aparelho).
+const FIREBASE_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  databaseURL: "",   // ex.: https://seu-projeto-default-rtdb.firebaseio.com
+  projectId: "",
+  appId: ""
+};
+
+/* =====================================================================
+   2) FUNÇÕES DE APOIO
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+// Valores são guardados em CENTAVOS (número inteiro) para a conta nunca sair errada
+const dinheiro = c => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+// Aceita "5", "5,50", "5.50" e "1.234,56". Retorna NaN se for inválido
+function paraCentavos(texto) {
+  let t = String(texto).replace(/[R$\s]/g, "");
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : NaN;
+}
+// Impede que um texto digitado seja interpretado como HTML
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const diaLocal = ms => new Date(ms).toLocaleDateString("sv-SE"); // AAAA-MM-DD
+
+function avisar(msg) {
+  $("aviso").textContent = msg;
+  $("aviso").hidden = false;
+  clearTimeout(avisar.t);
+  avisar.t = setTimeout(() => $("aviso").hidden = true, 3500);
+}
+
+// Imagem de exemplo desenhada no próprio arquivo (funciona sem internet)
+function placeholder(emoji, cor) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${cor}"/><text x="200" y="195" font-size="130" text-anchor="middle">${emoji}</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+// Reduz a foto antes de salvar, para não lotar o armazenamento
+function reduzirImagem(arquivo, max = 400) {
+  return new Promise((ok, erro) => {
+    const url = URL.createObjectURL(arquivo);
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * escala);
+      c.height = Math.round(img.height * escala);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); erro(new Error("Imagem inválida")); };
+    img.src = url;
+  });
+}
+
+const carregarScript = src => new Promise((ok, erro) => {
+  const s = document.createElement("script");
+  s.src = src; s.onload = ok; s.onerror = () => erro(new Error("Falha ao carregar " + src));
+  document.head.appendChild(s);
+});
+
+/* =====================================================================
+   3) ARMAZENAMENTO (localStorage ou Firebase)
+   Coleções: produtos (vitrine), custos (só o balcão lê),
+             pedidos, vendas (só o balcão), meta
+   ===================================================================== */
+const COLECOES = ["produtos", "custos", "pedidos", "vendas", "meta"];
+const dados = {};                    // cópia em memória
+COLECOES.forEach(c => dados[c] = {});
+let banco;
+
+function bancoLocal(aoMudar) {
+  const chave = c => "mercado_" + c;
+  const anterior = {};
+  const ler = c => {
+    const bruto = localStorage.getItem(chave(c));
+    if (bruto === anterior[c]) return;
+    anterior[c] = bruto;
+    aoMudar(c, JSON.parse(bruto || "{}"));
+  };
+  const lerTudo = () => COLECOES.forEach(ler);
+  window.addEventListener("storage", lerTudo);
+  setInterval(lerTudo, 1000);        // reforço para navegadores que não avisam
+  return {
+    iniciar(colecoes) { lerTudo(); },
+    async salvar(c, id, valor) {
+      const tudo = JSON.parse(localStorage.getItem(chave(c)) || "{}");
+      if (valor === null) delete tudo[id]; else tudo[id] = valor;
+      try { localStorage.setItem(chave(c), JSON.stringify(tudo)); }
+      catch (e) { avisar("Memória cheia! Use fotos menores ou apague produtos."); throw e; }
+      ler(c);
+    }
+  };
+}
+
+async function bancoFirebase(aoMudar) {
+  const base = "https://www.gstatic.com/firebasejs/10.12.2/";
+  await carregarScript(base + "firebase-app-compat.js");
+  await carregarScript(base + "firebase-database-compat.js");
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const db = firebase.database();
+  db.ref(".info/connected").on("value", s => $("status").textContent = s.val() ? "🟢 Online" : "🔴 Sem conexão");
+  return {
+    // espera a primeira resposta de cada coleção antes de liberar a tela
+    iniciar(colecoes) {
+      return Promise.all(colecoes.map(c => new Promise((ok, erro) => {
+        db.ref("mercado/" + c).on("value", s => { aoMudar(c, s.val() || {}); ok(); }, erro);
+      })));
+    },
+    salvar(c, id, valor) {
+      return db.ref(`mercado/${c}/${id}`).set(valor).catch(e => { avisar("Erro ao salvar: verifique a internet e as regras do Firebase."); throw e; });
+    }
+  };
+}
+
+/* =====================================================================
+   4) PRODUTOS DE EXEMPLO
+   ===================================================================== */
+async function criarExemplos() {
+  if (dados.meta.iniciado) return;
+  const exemplos = [
+    ["ex1", "Refrigerante 2L",  600, 900,  "🥤", "#ffd9d9"],
+    ["ex2", "Pão de Forma",     500, 800,  "🍞", "#ffedc2"],
+    ["ex3", "Leite 1L",         420, 590,  "🥛", "#d9ecff"],
+    ["ex4", "Chocolate 90g",    380, 650,  "🍫", "#e8dccf"]
+  ];
+  for (const [id, nome, custo, preco, emoji, cor] of exemplos) {
+    await banco.salvar("produtos", id, { nome, preco, categoria: CATEGORIA_EXEMPLO[id], foto: placeholder(emoji, cor) });
+    await banco.salvar("custos", id, custo);
+  }
+  await banco.salvar("meta", "iniciado", true);
+}
+
+// Categorias da vitrine (pode mudar ou acrescentar)
+const CATEGORIAS = ["Bebidas", "Padaria", "Laticínios", "Frios", "Carnes", "Frutas", "Verduras", "Mercearia", "Cereais", "Massas", "Enlatados", "Temperos", "Congelados", "Biscoitos", "Doces", "Higiene", "Limpeza", "Bebê", "Pet", "Utilidades", "Outros"];
+const CATEGORIA_EXEMPLO = { ex1: "Bebidas", ex2: "Padaria", ex3: "Laticínios", ex4: "Doces" };
+const categoriaDe = (id, p) => p.categoria || CATEGORIA_EXEMPLO[id] || "Outros";
+
+/* =====================================================================
+   5) TELA DO CLIENTE
+   ===================================================================== */
+const carrinho = {};                 // { idProduto: quantidade }
+let pagamento = "";
+let meuPedido = sessionStorage.getItem("meuPedido");
+let ultimaEspera = "";
+let temporizador;
+
+let categoria = "Todos";
+let vitrineAtual = "";
+
+function desenharVitrine() {
+  const todos = Object.entries(dados.produtos);
+  const usadas = CATEGORIAS;
+  if (categoria !== "Todos" && !usadas.includes(categoria)) categoria = "Todos";
+  const visiveis = todos.filter(([id, p]) => categoria === "Todos" || categoriaDe(id, p) === categoria);
+
+  // só recria a lista se os produtos ou a categoria mudarem (assim a rolagem não volta ao início)
+  const assinatura = JSON.stringify([categoria, todos]);
+  if (assinatura !== vitrineAtual) {
+    vitrineAtual = assinatura;
+    $("categorias").innerHTML = ["Todos", ...usadas].map(c =>
+      `<button data-cat="${esc(c)}" class="${c === categoria ? "ativo" : ""}">${esc(c)}</button>`).join("");
+    const posicao = $("vitrine").scrollTop;
+    $("vitrine").innerHTML = visiveis.map(([id, p], n) => `
+      <div class="card produto">
+        <img src="${esc(p.foto)}" alt="${esc(p.nome)}">
+        <h3>${esc(p.nome)}</h3>
+        <div class="preco">${dinheiro(p.preco)} <small>por ${esc(p.unidade || "unidade")}</small></div>
+        <div class="qtd">
+          <button class="verm" data-menos="${esc(id)}" aria-label="Remover">−</button>
+          <strong data-qtd="${esc(id)}"></strong>
+          <button class="verde" data-mais="${esc(id)}" aria-label="Adicionar">+</button>
+        </div>
+        <div class="dica">${n + 1} de ${visiveis.length}${n + 1 < visiveis.length ? " · arraste para cima ⬆" : ""}</div>
+      </div>`).join("") || "<p>Nenhum produto nesta categoria.</p>";
+    $("vitrine").scrollTop = posicao;
+  }
+  document.querySelectorAll("[data-qtd]").forEach(el => el.textContent = carrinho[el.dataset.qtd] || 0);
+}
+
+function desenharCliente() {
+  // tira do carrinho produtos que foram apagados pelo balconista
+  Object.keys(carrinho).forEach(id => { if (!dados.produtos[id]) delete carrinho[id]; });
+  desenharVitrine();
+
+  const itens = itensDoCarrinho();
+  $("itens-carrinho").innerHTML = itens.map(i =>
+    `<div class="linha"><span>${i.qtd}x ${esc(i.nome)}</span><b>${dinheiro(i.preco * i.qtd)}</b></div>`
+  ).join("") || '<p class="sub">Carrinho vazio: toque em + para adicionar.</p>';
+  $("total").textContent = dinheiro(somar(itens));
+  document.querySelectorAll("[data-pag]").forEach(b => b.classList.toggle("ativo", b.dataset.pag === pagamento));
+  $("finalizar").disabled = !itens.length || !pagamento;
+  $("continuar").disabled = !itens.length;
+  $("total-pag").textContent = dinheiro(somar(itens));
+  desenharPlaca();
+}
+
+const itensDoCarrinho = () => Object.entries(carrinho)
+  .filter(([id, q]) => q > 0 && dados.produtos[id])
+  .map(([id, qtd]) => ({ id, qtd, nome: dados.produtos[id].nome, unidade: dados.produtos[id].unidade || "unidade", preco: dados.produtos[id].preco }));
+const somar = itens => itens.reduce((t, i) => t + i.preco * i.qtd, 0);
+
+async function finalizarPedido() {
+  const itens = itensDoCarrinho();
+  if (!itens.length || !pagamento) return;
+  $("finalizar").disabled = true;
+  const id = novoId();
+  window.speechSynthesis?.cancel();
+  const hoje = diaLocal(Date.now());
+  const numero = 1 + Math.max(0, ...Object.values(dados.pedidos)
+    .filter(p => diaLocal(p.criadoEm) === hoje).map(p => p.numero));
+  try {
+    await banco.salvar("pedidos", id, { numero, itens, total: somar(itens), pagamento, status: "novo", criadoEm: Date.now() });
+  } catch (e) { $("finalizar").disabled = false; return; }
+  window.speechSynthesis?.cancel();
+  meuPedido = id;
+  $("tela-pag").hidden = true; limparGuia();
+  sessionStorage.setItem("meuPedido", id);
+  desenharEspera();
+}
+
+function novoAtendimento() {
+  clearTimeout(temporizador);
+  meuPedido = null; pagamento = ""; ultimaEspera = "";
+  sessionStorage.removeItem("meuPedido");
+  Object.keys(carrinho).forEach(k => delete carrinho[k]);
+  $("espera").hidden = true;
+  $("tela-pag").hidden = true; limparGuia();
+  avisouItem = false;
+  $("boas-vindas").hidden = false;
+  categoria = "Todos";
+  desenharCliente();
+  $("vitrine").scrollTop = 0;
+}
+
+// Mostra o andamento do pedido (aguardando, Pix, liberado ou cancelado)
+function desenharEspera() {
+  if (!meuPedido) return;
+  const p = dados.pedidos[meuPedido];
+  if (!p) return;
+  const assinatura = JSON.stringify(p);
+  if (assinatura === ultimaEspera) return;
+  ultimaEspera = assinatura;
+  $("espera").hidden = false;
+
+  const topo = `<p class="pedido-num">Pedido #${Number(p.numero)} · ${esc(p.pagamento)}</p><div class="numero">${dinheiro(p.total)}</div>`;
+  const roda = icone => `<div class="roda"><span>${icone}</span></div>`;
+  const pontos = '<div class="pontos"><i></i><i></i><i></i></div>';
+  let html = topo;
+  if (p.status === "liberado") {
+    html += `<div class="icone">✅</div><h2>Muito obrigado e volte sempre!</h2><button class="verde grande" data-novo>Novo pedido</button>`;
+    temporizador = setTimeout(novoAtendimento, 10000);
+  } else if (p.status === "cancelado") {
+    html += `<div class="icone">❌</div><h2>Pedido cancelado</h2><p>Fale com o balconista.</p><button class="grande" data-novo>Voltar</button>`;
+  } else if (p.status === "pix_enviado") {
+    html += `<h2>Pague com Pix</h2><div class="qr" id="qr"></div>`;
+    if (p.pixCodigo) html += `<textarea id="pix-texto" rows="3" readonly>${esc(p.pixCodigo)}</textarea>
+      <button class="verde grande" data-copiar>Copiar código Pix</button>`;
+    html += `<p>Depois de pagar, aguarde aqui.</p>${pontos}`;
+  } else {
+    html += (p.pagamento === "Pix"
+      ? `${roda("📱")}<h2>Aguarde o QR Code</h2>${pontos}`
+      : `${roda("📦")}<h2>Aguarde, estamos embalando seu produto</h2>${pontos}<p>Ele será entregue aqui na janela.</p>`)
+      + "";
+  }
+  $("espera-conteudo").innerHTML = html;
+  const fala = p.status === "liberado" ? "Pagamento confirmado. Muito obrigado e volte sempre!"
+    : p.status === "cancelado" ? "Pedido cancelado. Fale com o balconista."
+    : p.status === "pix_enviado" ? "Este é o seu QR Code. Faça o pagamento pelo aplicativo do seu banco e aguarde. Seu produto será entregue aqui na janela."
+    : p.pagamento === "Pix" ? "Aguarde o QR Code para efetuar o pagamento."
+    : `Pagamento em ${p.pagamento}. Por favor, aguarde. Seu produto está sendo embalado e será entregue aqui na janela.`;
+  falar(fala);
+  if (p.status === "pix_enviado") mostrarQR(p);
+}
+
+async function mostrarQR(p) {
+  const alvo = $("qr");
+  if (p.pixImagem) { alvo.innerHTML = `<img src="${esc(p.pixImagem)}" alt="QR Code Pix">`; return; }
+  try {
+    if (!window.QRCode) await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js");
+    alvo.innerHTML = "";
+    new QRCode(alvo, { text: p.pixCodigo, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+  } catch (e) {
+    alvo.textContent = "QR Code indisponível. Use o código abaixo.";
+  }
+}
+
+/* ---------- Voz (usa a voz do próprio aparelho, sem custo) ---------- */
+// Texto falado para o cliente: pode mudar à vontade
+const FRASE = "Olhe para cima para ver o produto. Arraste para cima para ver o próximo. Escolha seu produto e a forma de pagamento.";
+
+function falar(texto = FRASE, fim) {
+  if (!window.speechSynthesis) return avisar("Este navegador não tem voz.");
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  const fala = new SpeechSynthesisUtterance(texto);
+  fala.lang = "pt-BR";
+  const vozes = speechSynthesis.getVoices().filter(v => /^pt[-_]BR/i.test(v.lang));
+  const voz = vozes.find(v => v.localService) || vozes[0];
+  if (voz) fala.voice = voz;
+  fala.rate = 0.95;
+  fala.onend = () => fim && fim();
+  speechSynthesis.speak(fala);
+}
+
+/* ---------- Guia falado com setas ---------- */
+let passoAtual = 0, avisouItem = false;
+function limparGuia() {
+  passoAtual++;
+  $("guia")?.remove();
+  document.body.classList.remove("ensina-mais");
+  const faixa = $("categorias");
+  [...faixa.children].forEach(x => x.classList.toggle("ativo", x.dataset.cat === categoria));
+  faixa.scrollLeft = 0;
+  document.querySelector(".alvo")?.classList.remove("alvo");
+}
+function apontar(sel, emoji, acima, arrastar) {
+  const el = document.querySelector(sel); if (!el) return;
+  el.classList.add("alvo");
+  if (el.closest("#tela-pag")) el.scrollIntoView({ block: "nearest" });
+  const faixa = el.parentElement;
+  if (faixa.id === "categorias") faixa.scrollLeft += el.getBoundingClientRect().left + el.offsetWidth / 2 - faixa.getBoundingClientRect().left - faixa.clientWidth / 2;
+  const q = el.getBoundingClientRect(), g = document.createElement("div");
+  g.id = "guia"; g.textContent = emoji;
+  g.style.left = q.left + q.width / 2 + "px";
+  g.style.top = (acima ? q.top - 70 : Math.min(q.bottom - 10, q.top + q.height * .8)) + "px";
+  document.body.appendChild(g);
+  if (!arrastar) return;
+  if (arrastar === "mais") { document.body.classList.add("ensina-mais"); return 5000; }
+  if (arrastar === "toque") {
+    // o dedo vai em cada categoria, toca, e ela fica verde
+    const botoes = [...el.children].slice(1, 7), vez = passoAtual;
+    g.style.animation = "none";
+    g.style.transition = "left .8s";
+    botoes.forEach((b, n) => setTimeout(() => {
+      if (vez !== passoAtual) return;
+      el.scrollTo({ left: Math.max(0, b.offsetLeft - el.offsetLeft - el.clientWidth / 2 + b.offsetWidth / 2), behavior: "smooth" });
+      setTimeout(() => {
+        if (vez !== passoAtual) return;
+        const c = b.getBoundingClientRect();
+        g.style.left = c.left + c.width / 2 + "px";
+        setTimeout(() => {
+          if (vez !== passoAtual) return;
+          [...el.children].forEach(x => x.classList.toggle("ativo", x === b));
+          g.animate([{ scale: 1 }, { scale: .75 }, { scale: 1 }], 350);
+        }, 850);
+      }, 450);
+    }, n * 1900));
+    return botoes.length * 1900 + 600;
+  }
+  // a mãozinha arrasta e a tela anda junto, depois volta ao começo
+  const lado = arrastar === "lado", meu = passoAtual;
+  if (!lado) g.style.top = q.top + q.height * .6 + "px";
+  g.style.animation = `arrasta-${arrastar} 3s infinite`;
+  const mover = v => el.scrollTo({ [lado ? "left" : "top"]: v, behavior: "smooth" });
+  setTimeout(() => meu === passoAtual && mover(lado ? 260 : el.clientHeight), 700);
+  setTimeout(() => mover(0), 4200);
+  return 5200;
+}
+function guiar(passos) {
+  limparGuia();
+  if (!passos.length) return;
+  const [texto, sel, emoji, acima, arrastar] = passos[0], meu = passoAtual;
+  const duracao = apontar(sel, emoji, acima, arrastar) || 0, inicio = Date.now();
+  falar(texto, () => setTimeout(() => { if (meu === passoAtual) guiar(passos.slice(1)); }, Math.max(600, duracao - (Date.now() - inicio))));
+}
+const tutorial = () => guiar([
+  ["Olá! Bem-vindo à Mercearia J P. Eu sou uma inteligência artificial e vou te auxiliar no atendimento. Arraste o seu dedo aqui na tela para escolher o seu produto.", "#vitrine", ""],
+  ["Aqui em cima estão as categorias, como Bebidas, Padaria e Laticínios. Arraste o dedo para o lado para ver as outras.", "#categorias", "👆", false, "toque"],
+  ["Para ver mais produtos, arraste o dedo para cima.", "#vitrine", "👆", false, "cima"],
+  ["Toque no botão verde de mais para colocar o produto na sua compra.", ".produto [data-mais]", "", false, "mais"],
+  ["Quando terminar, toque em Continuar.", "#continuar", "👇", true]
+]);
+function telaPagamento() {
+  limparGuia();
+  $("tela-pag").hidden = false;
+  const op = v => `#pagamentos [data-pag="${v}"]`;
+  guiar([
+    [`Escolha a forma de pagamento. Sua compra deu ${$("total").textContent}.`, "#total-pag", ""],
+    ["Pix.", op("Pix"), "👆"],
+    ["Dinheiro.", op("Dinheiro"), "👆"],
+    ["Cartão de débito.", op("Débito"), "👆"],
+    ["Cartão de crédito.", op("Crédito"), "👆"],
+    ["Esta opção aqui é para voltar, se você quer escolher mais um produto.", "#voltar", "👇", true],
+    ["Ou aperte na opção de pagamento e depois em Confirmar pagamento para continuar.", "#pagamentos", ""]
+  ]);
+}
+
+/* ---------- Narração para o balconista ---------- */
+const medida = (q, u = "unidade") => `${q} ${q > 1 ? u + "s" : u}`;
+const descrever = itens => itens.map(i => `${medida(i.qtd, i.unidade)} de ${i.nome}`).join(", ");
+function narrar(texto) {
+  const li = document.createElement("div");
+  li.textContent = new Date().toLocaleTimeString("pt-BR") + " - " + texto;
+  $("registro").prepend(li);
+  while ($("registro").children.length > 30) $("registro").lastChild.remove();
+  if (!window.speechSynthesis) return;
+  const f = new SpeechSynthesisUtterance(texto); f.lang = "pt-BR";
+  speechSynthesis.speak(f);          // entra na fila, sem cortar a frase anterior
+}
+function contar(texto) { if (conexao?.open) conexao.send({ t: "evento", texto }); }
+/* ---------- Tela sempre ligada ---------- */
+let trava;
+async function manterLigada() {
+  if (document.visibilityState !== "visible" || (trava && !trava.released)) return;
+  try { trava = await navigator.wakeLock?.request("screen"); } catch (e) {}
+}
+document.addEventListener("visibilitychange", manterLigada);
+document.addEventListener("click", manterLigada);
+
+/* ---------- Ligação entre os dois celulares, câmera e áudio ---------- */
+const parametros = new URLSearchParams(location.search);
+let chaveLoja = parametros.get("loja") || localStorage.getItem("mercado_loja");
+let peer, conexao, camera, ligado = false, ultimoSinal = 0, somCliente;
+const conexoes = new Set();
+const idLoja = () => "mercado-balcao-" + chaveLoja;
+const abrirPeer = async id => {
+  if (!window.Peer) await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js");
+  return id ? new Peer(id) : new Peer();
+};
+const pacote = () => ({ t: "dados", produtos: dados.produtos, meta: dados.meta, pedidos: dados.pedidos });
+const transmitir = msg => conexoes.forEach(c => c.open && c.send(msg));
+
+async function ligarBalcao() {
+  if (!chaveLoja) { chaveLoja = novoId() + novoId(); localStorage.setItem("mercado_loja", chaveLoja); }
+  peer = await abrirPeer(idLoja());
+  peer.on("connection", c => {
+    c.on("open", () => { conexoes.add(c); c.send(pacote()); });
+    c.on("close", () => conexoes.delete(c));
+    c.on("data", async m => {
+      if (m.t === "foto") {
+        if (!String(m.img).startsWith("data:image/jpeg")) return;
+        $("video").src = m.img; ligarBalcao.ultimaFoto = Date.now(); $("cam-status").textContent = "📹 Cliente ao vivo";
+        clearTimeout(ligarBalcao.semImagem);
+        ligarBalcao.semImagem = setTimeout(() => $("cam-status").textContent = "Sem imagem do cliente.", 4000);
+        return;
+      }
+      if (m.t === "evento") return narrar(String(m.texto).slice(0, 600));
+      // o cliente só pode criar um pedido novo ou cancelar o dele
+      if (m.t !== "salvar" || m.c !== "pedidos" || !m.v) return;
+      const antigo = dados.pedidos[m.id];
+      if (!antigo && m.v.status === "novo") { guardarFoto(m.id); await banco.salvar("pedidos", m.id, m.v); }
+      else if (antigo?.status === "novo" && m.v.status === "cancelado") await banco.salvar("pedidos", m.id, { ...antigo, status: "cancelado" });
+    });
+  });
+  peer.on("disconnected", () => peer.reconnect());
+  peer.on("error", e => { if (e.type === "unavailable-id") { peer.destroy(); setTimeout(ligarBalcao, 4000); } });
+  setInterval(() => transmitir({ t: "ping" }), 3000);
+}
+
+async function ligarCliente() {
+  peer?.destroy();
+  ultimoSinal = Date.now();
+  peer = await abrirPeer();
+  peer.on("open", () => {
+    conexao = peer.connect(idLoja(), { reliable: true });
+    conexao.on("open", () => { ligado = true; ultimoSinal = Date.now(); enviarCamera(); desenharPlaca(); });
+    conexao.on("data", m => {
+      ultimoSinal = Date.now();
+      if (m.t === "dados" && !FIREBASE_CONFIG.databaseURL) { Object.assign(dados, { produtos: m.produtos, meta: m.meta, pedidos: m.pedidos }); desenhar(); }
+      if (m.t === "audio") tocarAudio(m.audio);
+    });
+  });
+}
+function vigiar() {
+  if (modo() !== "cliente" || !chaveLoja || Date.now() - ultimoSinal < 10000) return;
+  ligado = false; desenharPlaca(); ligarCliente();
+}
+async function ligarCamera() {
+  try {
+    if (camera?.getVideoTracks()[0].readyState === "ended") { camera = null; }
+    camera ||= await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } } });
+    enviarCamera();
+  }
+  catch (e) { avisar("Câmera não liberada. Toque em Permitir."); }
+}
+const olho = document.createElement("video"), quadro = document.createElement("canvas");
+olho.muted = true; olho.playsInline = true;
+olho.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+let envio;
+function enviarCamera() {
+  if (!camera) return;
+  if (!olho.isConnected) document.body.appendChild(olho);
+  if (olho.srcObject !== camera) olho.srcObject = camera;
+  olho.play().catch(() => {});
+  envio ||= setInterval(() => {
+    // se a internet atrasar, pula a foto em vez de acumular
+    if (!ligado || !conexao?.open || !olho.videoWidth || conexao.dataChannel?.bufferedAmount > 30000) return;
+    quadro.width = 320;
+    quadro.height = Math.round(320 * olho.videoHeight / olho.videoWidth);
+    quadro.getContext("2d").drawImage(olho, 0, 0, quadro.width, quadro.height);
+    conexao.send({ t: "foto", img: quadro.toDataURL("image/jpeg", 0.5) });
+  }, 200);
+}
+async function tocarAudio(bytes) {
+  if (!somCliente) return;
+  window.speechSynthesis?.cancel();
+  const fonte = somCliente.createBufferSource();
+  fonte.buffer = await somCliente.decodeAudioData(new Uint8Array(bytes).slice().buffer);
+  fonte.connect(somCliente.destination); fonte.start();
+}
+let gravador;
+async function gravarAudio() {
+  const b = $("falar-cliente");
+  if (gravador?.state === "recording") return gravador.stop();
+  try {
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: true }), partes = [];
+    gravador = new MediaRecorder(mic, { audioBitsPerSecond: 24000, ...(MediaRecorder.isTypeSupported("audio/mp4") && { mimeType: "audio/mp4" }) });
+    gravador.ondataavailable = e => partes.push(e.data);
+    gravador.onstop = async () => {
+      mic.getTracks().forEach(t => t.stop());
+      b.textContent = "🎤"; b.classList.replace("verm", "verde");
+      transmitir({ t: "audio", audio: await new Blob(partes).arrayBuffer() });
+      avisar(conexoes.size ? "Áudio enviado." : "Cliente desconectado.");
+    };
+    gravador.start();
+    b.textContent = "⏹"; b.classList.replace("verde", "verm");
+  } catch (e) { avisar("Libere o microfone para falar."); }
+}
+const aberta = () => dados.meta.aberta !== false;
+function desenharPlaca() {
+  const pronto = ligado && aberta();
+  $("boas-vindas").classList.toggle("fechado", !pronto);
+  $("placa").textContent = !chaveLoja ? "USE O LINK DO BALCÃO" : !ligado ? "CONECTANDO..." : aberta() ? "ABERTO" : "FECHADO";
+  $("comecar").disabled = !pronto;
+  const fechou = ligado && !aberta();
+  $("comecar").classList.toggle("fechou", fechou);
+  $("comecar").innerHTML = fechou ? "FECHADO" : "APERTE<br>AQUI";
+  $("loja").textContent = aberta() ? "Online" : "Offline";
+  $("loja").className = aberta() ? "verde" : "verm";
+}
+
+/* =====================================================================
+   6) TELA DO BALCONISTA
+   ===================================================================== */
+let logado = false;
+let audio;
+let editando = null;
+const imagensQR = {};                // QR anexado ainda não enviado
+
+function bip() {
+  if (!audio) return;
+  audio.resume();                     // alguns celulares pausam o som sozinhos
+  [0, 0.25, 0.5].forEach(t => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = "square";
+    o.frequency.value = 880;
+    g.gain.value = 0.3;
+    o.connect(g).connect(audio.destination);
+    o.start(audio.currentTime + t);
+    o.stop(audio.currentTime + t + 0.18);
+  });
+  navigator.vibrate?.([200, 100, 200]);
+}
+// Campainha + voz
+function alertaSonoro() {
+  bip();
+  setTimeout(() => falar("Chegou um pedido novo!"), 800);
+}
+
+const jaAvisados = new Set();
+const pedidosNovos = () => Object.entries(dados.pedidos).filter(([, p]) => p.status === "novo");
+// Chamada a cada mudança: toca NA HORA em que o pedido entra
+function avisarChegada() {
+  const recentes = pedidosNovos().filter(([id]) => !jaAvisados.has(id));
+  recentes.forEach(([id]) => jaAvisados.add(id));
+  if (recentes.length) {
+    bip();
+    recentes.forEach(([, p]) => narrar(`Pedido número ${p.numero}. ${descrever(p.itens)}. Total ${dinheiro(p.total)}. Pagamento: ${p.pagamento}.`));
+  }
+  atualizarTitulo();
+}
+function atualizarTitulo() {
+  const n = logado ? pedidosNovos().length : 0;
+  document.title = n ? `(${n}) PEDIDO NOVO!` : "Mercado - Autoatendimento";
+}
+// Repete a campainha enquanto houver pedido esperando
+function alertar() {
+  if (logado && modo() === "balcao" && pedidosNovos().length) bip();
+}
+
+function desenharPedidos() {
+  const ativos = Object.entries(dados.pedidos)
+    .filter(([, p]) => p.status === "novo" || p.status === "pix_enviado")
+    .sort((a, b) => a[1].criadoEm - b[1].criadoEm);
+  const lista = $("lista-pedidos");
+  $("sem-pedidos").hidden = ativos.length > 0;
+
+  // remove cartões já concluídos
+  [...lista.children].forEach(el => { if (!ativos.some(([id]) => id === el.dataset.id)) el.remove(); });
+
+  // só redesenha o cartão que mudou (assim não apaga o que você está digitando)
+  ativos.forEach(([id, p]) => {
+    let el = [...lista.children].find(e => e.dataset.id === id);
+    const assinatura = JSON.stringify(p);
+    if (el && el.assinatura === assinatura) return;
+    if (!el) { el = document.createElement("div"); el.dataset.id = id; lista.appendChild(el); }
+    el.assinatura = assinatura;
+    el.className = "card pedido " + (p.status === "novo" ? "novo" : "");
+    el.innerHTML = `
+      <h2>Pedido #${Number(p.numero)} <span class="sub">${new Date(p.criadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span></h2>
+      <span class="selo">${esc(p.pagamento)}</span>
+      ${p.itens.map(i => `<div class="linha"><span>${Number(i.qtd)} ${esc(i.unidade || "unidade")} · ${esc(i.nome)}</span><b>${dinheiro(i.preco * i.qtd)}</b></div>`).join("")}
+      <div class="total"><span>Total</span><span>${dinheiro(p.total)}</span></div>
+      ${p.pagamento === "Pix" ? `
+        <label>Pix Copia e Cola</label>
+        <textarea rows="3" placeholder="Cole aqui o código gerado no app do seu banco">${esc(p.pixCodigo || "")}</textarea>
+        <label>ou anexe a imagem do QR Code</label>
+        <input type="file" accept="image/*" data-qr>
+        <button data-enviar>📤 Enviar Pagamento para o Cliente</button>
+        ${p.status === "pix_enviado" ? '<p class="sub">✔ Enviado. Confira no banco antes de liberar.</p>' : ""}` : ""}
+      <button class="verde" data-liberar>Concluir / Liberar Pedido</button>
+      <button data-recusar>Cancelar pedido</button>`;
+  });
+}
+
+async function acaoPedido(botao) {
+  const cartao = botao.closest(".pedido");
+  if (!cartao) return;
+  const id = cartao.dataset.id;
+  const p = dados.pedidos[id];
+  if (!p) return;
+
+  if (botao.hasAttribute("data-enviar")) {
+    const codigo = cartao.querySelector("textarea").value.trim();
+    const imagem = imagensQR[id] || p.pixImagem || "";
+    if (!codigo && !imagem) return avisar("Cole o código Pix ou anexe o QR Code.");
+    await banco.salvar("pedidos", id, { ...p, status: "pix_enviado", pixCodigo: codigo, pixImagem: imagem });
+    avisar("Pagamento enviado para o cliente.");
+  } else if (botao.hasAttribute("data-liberar")) {
+    if (!confirm(`O pagamento de ${dinheiro(p.total)} foi confirmado?`)) return;
+    // Registra a venda com o custo do dia (o cliente não recebe essa informação)
+    const itens = p.itens.map(i => ({ ...i, custo: dados.custos[i.id] || 0 }));
+    await banco.salvar("vendas", id, { itens, pagamento: p.pagamento, data: Date.now() });
+    await banco.salvar("pedidos", id, { ...p, status: "liberado", pixImagem: "", pixCodigo: "" });
+    delete imagensQR[id];
+  } else if (botao.hasAttribute("data-recusar")) {
+    if (!confirm("Cancelar este pedido?")) return;
+    await banco.salvar("pedidos", id, { ...p, status: "cancelado" });
+    delete imagensQR[id];
+  }
+}
+
+/* ---------- Cadastro de produtos ---------- */
+function desenharProdutos() {
+  $("lista-produtos").innerHTML = Object.entries(dados.produtos).map(([id, p]) => {
+    const custo = dados.custos[id] || 0;
+    return `<div class="card item-adm">
+      <img src="${esc(p.foto)}" alt="">
+      <div><b>${esc(p.nome)}</b><br>
+        <span class="sub">${esc(categoriaDe(id, p))} · Real ${dinheiro(custo)} · Venda ${dinheiro(p.preco)} · Lucro ${dinheiro(p.preco - custo)}</span></div>
+      <button data-editar="${esc(id)}" aria-label="Editar">✏️</button>
+      <button data-apagar="${esc(id)}" aria-label="Apagar">🗑️</button>
+    </div>`;
+  }).join("");
+}
+
+function limparForm() {
+  editando = null;
+  $("form-produto").reset();
+  $("titulo-form").textContent = "Novo produto";
+  $("cancelar-edicao").hidden = true;
+  $("previa-lucro").textContent = "";
+}
+
+async function salvarProduto(ev) {
+  ev.preventDefault();
+  const nome = $("p-nome").value.trim();
+  const custo = paraCentavos($("p-custo").value);
+  const preco = paraCentavos($("p-venda").value);
+  if (!nome || isNaN(custo) || isNaN(preco) || preco <= 0) return avisar("Confira o nome e os valores (ex.: 3,50).");
+  if (preco < custo && !confirm("O valor de venda é menor que o valor real. Salvar mesmo assim?")) return;
+
+  const id = editando || novoId();
+  const arquivo = $("p-foto").files[0];
+  let foto = (dados.produtos[id] || {}).foto || placeholder("🛍️", "#e6ebe8");
+  if (arquivo) {
+    try { foto = await reduzirImagem(arquivo); }
+    catch (e) { return avisar("Não consegui ler essa foto. Tente JPG ou PNG."); }
+  }
+  await banco.salvar("custos", id, custo);
+  await banco.salvar("produtos", id, { nome, preco, foto, categoria: $("p-categoria").value, unidade: $("p-unidade").value });
+  limparForm();
+  avisar("Produto salvo!");
+}
+
+/* ---------- Relatório do dia ---------- */
+function calcularDia() {
+  const dia = $("data-rel").value;
+  const r = { bruto: 0, custo: 0, qtdVendas: 0, pag: { "Crédito": 0, "Débito": 0, "Pix": 0, "Dinheiro": 0 }, produtos: {} };
+  Object.values(dados.vendas).filter(v => diaLocal(v.data) === dia).forEach(v => {
+    r.qtdVendas++;
+    v.itens.forEach(i => {
+      const x = r.produtos[i.id] ||= { nome: i.nome, qtd: 0, bruto: 0, custo: 0 };
+      x.qtd += i.qtd;
+      x.bruto += i.preco * i.qtd;
+      x.custo += i.custo * i.qtd;
+      r.bruto += i.preco * i.qtd;
+      r.custo += i.custo * i.qtd;
+      r.pag[v.pagamento] += i.preco * i.qtd;
+    });
+  });
+  r.lista = Object.values(r.produtos).sort((a, b) => b.qtd - a.qtd);
+  return r;
+}
+
+const lerFotos = () => { try { return JSON.parse(localStorage.getItem("mercado_fotos")) || {}; } catch (e) { return {}; } };
+function guardarFoto(id) {
+  if (Date.now() - (ligarBalcao.ultimaFoto || 0) > 4000) return;
+  const limite = Date.now() - 30 * 864e5;
+  const lista = Object.entries(lerFotos()).filter(([, x]) => x.t > limite);
+  lista.push([id, { t: Date.now(), img: $("video").src }]);
+  try { localStorage.setItem("mercado_fotos", JSON.stringify(Object.fromEntries(lista.slice(-100)))); } catch (e) {}
+}
+function intervalo() {
+  const ini = new Date($("data-vendas").value + "T00:00"), tipo = $("periodo").value;
+  if (tipo === "semana") ini.setDate(ini.getDate() - (ini.getDay() + 6) % 7);   // começa na segunda
+  if (tipo === "mes") ini.setDate(1);
+  const fim = new Date(ini);
+  if (tipo === "mes") fim.setMonth(fim.getMonth() + 1); else fim.setDate(fim.getDate() + (tipo === "semana" ? 7 : 1));
+  return [+ini, +fim];
+}
+const textosVenda = {};
+function desenharVendas() {
+  const [ini, fim] = intervalo(), fotos = lerFotos();
+  let bruto = 0, custo = 0;
+  const blocos = Object.entries(dados.vendas).filter(([, v]) => v.data >= ini && v.data < fim)
+    .sort((a, b) => a[1].data - b[1].data).map(([id, v]) => {
+      const b = somar(v.itens), c = v.itens.reduce((t, i) => t + i.custo * i.qtd, 0);
+      bruto += b; custo += c;
+      const quando = new Date(v.data).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      const linhas = v.itens.map(i => `${i.qtd} ${i.unidade || "unidade"} - ${i.nome}: ${dinheiro(i.preco * i.qtd)}`);
+      const resumo = [`Bruto: ${dinheiro(b)}`, `Reposição: ${dinheiro(c)}`, `Lucro: ${dinheiro(b - c)}`, `Pagamento: ${v.pagamento}`];
+      textosVenda[id] = [quando, ...linhas, ...resumo].join("\n");
+      return `<div class="card venda"><div><h3>${quando}</h3>${[...linhas, ...resumo].map(l => `<p>${esc(l)}</p>`).join("")}
+        <button data-copia="${esc(id)}">📋 Copiar</button></div>
+        ${fotos[id] ? `<img src="${esc(fotos[id].img)}" alt="Cliente">` : '<span class="sub">Sem foto</span>'}</div>`;
+    });
+  $("vendas-lista").innerHTML = (blocos.join("") || '<p class="sub">Nenhuma venda neste período.</p>')
+    + `<div class="resumo"><div class="card">Valor bruto<span>${dinheiro(bruto)}</span></div><div class="card">Reposição<span>${dinheiro(custo)}</span></div><div class="card">Lucro<span>${dinheiro(bruto - custo)}</span></div></div>`;
+}
+// à meia-noite começa uma nova soma
+let hojeAtual = diaLocal(Date.now());
+setInterval(() => {
+  const hoje = diaLocal(Date.now());
+  if (hoje === hojeAtual) return;
+  ["data-rel", "data-vendas"].forEach(i => { if ($(i).value === hojeAtual) $(i).value = hoje; });
+  hojeAtual = hoje;
+  if (logado) desenharRelatorio();
+}, 30000);
+
+function desenharRelatorio() {
+  desenharVendas();
+  const r = calcularDia();
+  const linhas = r.lista.map(x => `<tr><td>${esc(x.nome)}</td><td>${x.qtd}</td><td>${dinheiro(x.bruto)}</td><td>${dinheiro(x.custo)}</td><td>${dinheiro(x.bruto - x.custo)}</td></tr>`).join("");
+  $("relatorio").innerHTML = `
+    <div class="resumo">
+      <div class="card">Vendido no dia (bruto)<span>${dinheiro(r.bruto)}</span><small class="sub">${r.qtdVendas} venda(s)</small></div>
+      <div class="card">🔁 Separar para repor<span style="color:var(--verm)">${dinheiro(r.custo)}</span></div>
+      <div class="card">💰 Lucro que sobrou<span style="color:var(--verde)">${dinheiro(r.bruto - r.custo)}</span></div>
+    </div>
+    <p>Crédito: <b>${dinheiro(r.pag["Crédito"])}</b> · Débito: <b>${dinheiro(r.pag["Débito"])}</b> · Pix: <b>${dinheiro(r.pag["Pix"])}</b> · Dinheiro: <b>${dinheiro(r.pag["Dinheiro"])}</b></p>
+    <div class="card tabela" style="margin-top:12px">
+      <h2>Produtos vendidos (lista de reposição)</h2>
+      ${linhas ? `<table><tr><th>Produto</th><th>Repor (un.)</th><th>Vendido</th><th>Custo para repor</th><th>Lucro</th></tr>${linhas}
+        <tr><th>TOTAL</th><th>${r.lista.reduce((t, x) => t + x.qtd, 0)}</th><th>${dinheiro(r.bruto)}</th><th>${dinheiro(r.custo)}</th><th>${dinheiro(r.bruto - r.custo)}</th></tr></table>`
+        : '<p class="sub">Nenhuma venda liberada neste dia.</p>'}
+    </div>`;
+}
+
+async function copiarTexto(texto) {
+  try { await navigator.clipboard.writeText(texto); }
+  catch (e) {                        // alternativa para navegadores antigos ou arquivo local
+    const t = document.createElement("textarea");
+    t.value = texto; document.body.appendChild(t); t.select();
+    const ok = document.execCommand("copy"); t.remove();
+    if (!ok) return avisar("Não foi possível copiar. Selecione o texto manualmente.");
+  }
+  avisar("Copiado!");
+}
+
+/* =====================================================================
+   7) NAVEGAÇÃO, EVENTOS E INÍCIO
+   ===================================================================== */
+const modo = () => location.hash.replace("#", "");
+
+function desenhar() {
+  if (logado) { transmitir(pacote()); desenharPlaca(); }
+  if (modo() === "cliente") { desenharCliente(); desenharEspera(); }
+  if (modo() === "balcao" && logado) { desenharPedidos(); desenharProdutos(); desenharRelatorio(); avisarChegada(); }
+}
+
+function mostrarModo() {
+  $("tela-inicio").hidden = modo() === "cliente" || modo() === "balcao";
+  $("tela-cliente").hidden = modo() !== "cliente";
+  $("tela-balcao").hidden = modo() !== "balcao";
+  document.body.classList.toggle("cliente", modo() === "cliente");
+  document.body.classList.toggle("balcao", modo() === "balcao");
+  $("ouvir").hidden = modo() !== "cliente";
+  $("boas-vindas").hidden = modo() !== "cliente" || !!meuPedido;
+  desenhar();
+}
+
+function ligarEventos() {
+  window.addEventListener("hashchange", mostrarModo);
+
+  document.addEventListener("click", async ev => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    if (modo() === "cliente") limparGuia();
+    const d = b.dataset;
+    if (d.ir) location.hash = d.ir;
+    else if (d.mais) { carrinho[d.mais] = Math.min(99, (carrinho[d.mais] || 0) + 1); desenharCliente();
+      if (!avisouItem) { avisouItem = true; guiar([["Verifique se ainda falta alguma coisa. Olhe mais produtos. Depois toque em Continuar.", "#continuar", "👇", true]]); } }
+    else if (d.menos) { if (!carrinho[d.menos]) return; carrinho[d.menos]--; desenharCliente(); }
+    else if (d.cat) { categoria = d.cat; desenharCliente(); $("vitrine").scrollTop = 0; }
+    else if (d.pag) { pagamento = d.pag; desenharCliente(); falar(`Você escolheu ${d.pag}. Agora toque em Confirmar pagamento.`); $("finalizar").scrollIntoView(); apontar("#finalizar", "👇", true); }
+    else if (b.id === "comecar") {
+      $("boas-vindas").hidden = true;
+      somCliente ||= new (window.AudioContext || window.webkitAudioContext)(); somCliente.resume();
+      manterLigada(); setTimeout(ligarCamera, 1500);
+      tutorial();
+    }
+    else if (b.id === "ouvir") $("tela-pag").hidden ? tutorial() : telaPagamento();
+    else if (b.id === "continuar") { telaPagamento(); }
+    else if (b.id === "voltar") { $("tela-pag").hidden = true; falar("Escolha seus produtos e toque em Continuar."); }
+    else if (b.id === "falar-cliente") gravarAudio();
+    else if (b.id === "loja") await banco.salvar("meta", "aberta", !aberta());
+    else if (b.id === "link") copiarTexto(`${location.origin}${location.pathname}?loja=${chaveLoja}#cliente`);
+    else if (b.id === "testar-som") alertaSonoro();
+    else if (b.id === "finalizar") finalizarPedido();
+    else if (b.hasAttribute("data-novo")) novoAtendimento();
+    else if (b.hasAttribute("data-copiar")) copiarTexto($("pix-texto").value);
+    else if (b.hasAttribute("data-cancelar")) {
+      const p = dados.pedidos[meuPedido];
+      contar("Cliente cancelou o pedido.");
+      if (p && p.status === "novo") await banco.salvar("pedidos", meuPedido, { ...p, status: "cancelado" });
+      novoAtendimento();
+    }
+    else if (d.aba) {
+      ["pedidos", "produtos", "relatorio", "vendas"].forEach(a => $("aba-" + a).hidden = a !== d.aba);
+      document.querySelectorAll("[data-aba]").forEach(x => x.classList.toggle("ativo", x === b));
+    }
+    else if (d.editar) {
+      editando = d.editar;
+      const p = dados.produtos[editando];
+      $("p-nome").value = p.nome;
+      $("p-categoria").value = categoriaDe(editando, p);
+      $("p-unidade").value = p.unidade || "unidade";
+      $("p-custo").value = ((dados.custos[editando] || 0) / 100).toFixed(2).replace(".", ",");
+      $("p-venda").value = (p.preco / 100).toFixed(2).replace(".", ",");
+      $("p-foto").value = "";
+      $("titulo-form").textContent = "Editar produto";
+      $("cancelar-edicao").hidden = false;
+      $("form-produto").scrollIntoView({ behavior: "smooth" });
+    }
+    else if (d.apagar) {
+      if (!confirm("Apagar este produto?")) return;
+      await banco.salvar("produtos", d.apagar, null);
+      await banco.salvar("custos", d.apagar, null);
+      if (editando === d.apagar) limparForm();
+    }
+    else if (d.copia) copiarTexto(textosVenda[d.copia]);
+    else if (b.id === "cancelar-edicao") limparForm();
+    else if (b.id === "copiar-lista") {
+      const r = calcularDia();
+      copiarTexto(`REPOSIÇÃO ${$("data-rel").value.split("-").reverse().join("/")}\n` +
+        r.lista.map(x => `${x.qtd}x ${x.nome} - ${dinheiro(x.custo)}`).join("\n") +
+        `\nTotal para repor: ${dinheiro(r.custo)}`);
+    }
+    else acaoPedido(b);
+  });
+
+  // QR Code anexado pelo balconista
+  $("lista-pedidos").addEventListener("change", async ev => {
+    if (!ev.target.hasAttribute("data-qr") || !ev.target.files[0]) return;
+    const id = ev.target.closest(".pedido").dataset.id;
+    try { imagensQR[id] = await reduzirImagem(ev.target.files[0], 600); avisar("QR anexado. Toque em Enviar."); }
+    catch (e) { avisar("Imagem inválida."); }
+  });
+
+  $("form-pin").addEventListener("submit", ev => {
+    ev.preventDefault();
+    if ($("pin").value !== SENHA_BALCAO) return avisar("Senha incorreta.");
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audio = new Ctx();      // o navegador só libera som após um toque
+    logado = true;
+    ligarBalcao().catch(() => avisar("Sem internet para ligar os celulares."));
+    manterLigada();
+    $("login").hidden = true;
+    $("painel").hidden = false;
+    desenhar();
+  });
+
+  $("form-produto").addEventListener("submit", salvarProduto);
+  $("form-produto").addEventListener("input", () => {
+    const c = paraCentavos($("p-custo").value), v = paraCentavos($("p-venda").value);
+    $("previa-lucro").textContent = isNaN(c) || isNaN(v) ? "" : `Lucro por unidade: ${dinheiro(v - c)}`;
+  });
+  $("data-rel").addEventListener("change", desenharRelatorio);
+}
+
+(async function iniciar() {
+  window.speechSynthesis?.getVoices();
+  $("data-rel").value = $("data-vendas").value = diaLocal(Date.now());
+  $("periodo").onchange = $("data-vendas").onchange = desenharVendas;
+  $("p-categoria").innerHTML = CATEGORIAS.map(c => `<option${c === "Outros" ? " selected" : ""}>${c}</option>`).join("");
+  ligarEventos();
+  const aoMudar = (c, valor) => { dados[c] = valor; if (banco) desenhar(); };
+  // o aparelho do cliente não baixa os custos nem as vendas
+  const colecoes = () => modo() === "cliente" ? ["produtos", "pedidos", "meta"] : COLECOES;
+  try {
+    if (FIREBASE_CONFIG.databaseURL) {
+      const fb = await bancoFirebase(aoMudar);
+      await fb.iniciar(colecoes());
+      banco = fb;
+      // se trocar de modo na mesma aba, recarrega para buscar as coleções certas
+      window.addEventListener("hashchange", () => location.reload());
+    } else if (modo() === "cliente") {
+      // o celular de fora recebe os dados direto do celular do balcão
+      banco = { async salvar(c, id, v) {
+        if (!ligado) { avisar("Sem ligação com o balcão. Aguarde."); throw new Error("offline"); }
+        conexao.send({ t: "salvar", c, id, v }); dados[c][id] = v;
+      } };
+      $("status").textContent = "";
+    } else {
+      const local = bancoLocal(aoMudar);
+      local.iniciar();
+      banco = local;
+      $("status").textContent = "";
+      window.addEventListener("hashchange", () => location.reload());
+    }
+    if (modo() !== "cliente") await criarExemplos();
+    mostrarModo();
+    setInterval(alertar, 4000);
+    setInterval(vigiar, 3000);
+    if (modo() === "cliente") {
+      if (chaveLoja) await ligarCliente();
+      else avisar("Abra esta tela pelo link copiado no balcão.");
+    }
+  } catch (e) {
+    console.error(e);
+    $("status").textContent = "🔴 Erro de conexão";
+    avisar("Não conectou ao Firebase. Confira as chaves, a internet e as regras.");
+  }
+})();
+</script>
+</body>
+</html>
