@@ -173,6 +173,9 @@
   body.cliente{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   html:has(body.cliente){overscroll-behavior:none}
   body.cliente textarea,body.cliente input{user-select:text;-webkit-user-select:text}
+  .gravacao{margin-bottom:10px}
+  .gravacao button{margin:8px 6px 0 0}
+  #player{width:100%;aspect-ratio:4/3;border-radius:10px;margin-bottom:10px;background:#000}
 </style>
 </head>
 <body>
@@ -245,6 +248,7 @@
       <button data-aba="produtos">📦 Produtos</button>
       <button data-aba="relatorio">📊 Relatório do dia</button>
       <button data-aba="vendas">🧾 Relatório das vendas</button>
+      <button data-aba="gravacoes">🎬 Gravações</button>
       <button id="testar-som">🔔 Testar som</button>
     </nav>
 
@@ -275,6 +279,12 @@
         </form>
         <div id="lista-produtos"></div>
       </div>
+    </div>
+
+    <div id="aba-gravacoes" hidden>
+      <p class="sub">Os vídeos ficam guardados neste celular por 7 dias. Para ficar com um por mais tempo, toque em Baixar.</p>
+      <video id="player" controls playsinline hidden></video>
+      <div id="lista-gravacoes"></div>
     </div>
 
     <div id="aba-vendas" hidden>
@@ -543,6 +553,7 @@ async function finalizarPedido() {
 
 function novoAtendimento() {
   avisarAtend(false);
+  desligarMicrofone();
   clearTimeout(temporizador);
   meuPedido = null; pagamento = ""; ultimaEspera = "";
   sessionStorage.removeItem("meuPedido");
@@ -755,9 +766,30 @@ const transmitir = msg => conexoes.forEach(c => c.open && c.send(msg));
 /* ---------- Gravação do atendimento (só no balcão) ---------- */
 let atend = null;
 const avisarAtend = v => { if (conexao?.open) conexao.send({ t: "atend", v }); };
+
+// som do cliente: toca ao vivo no balcão e entra na gravação
+const somVivo = new Audio();
+somVivo.autoplay = true;
+let somRemoto;
+function receberSom(c) {
+  c.answer();
+  c.on("stream", s => {
+    somRemoto = s; somVivo.srcObject = s; somVivo.play().catch(() => {});
+    misturarSom();
+  });
+}
+function misturarSom() {
+  const a = atend;
+  if (!a?.saida || a.som === somRemoto || somRemoto?.getAudioTracks()[0]?.readyState !== "live") return;
+  a.som = somRemoto;
+  audio.createMediaStreamSource(somRemoto).connect(a.saida);
+}
 function iniciarAtend() {
   terminarAtend();
-  atend = { partes: [], rec: null, pedido: "", limite: setTimeout(terminarAtend, 5 * 60000) };
+  audio?.resume();
+  atend = { inicio: Date.now(), partes: [], rec: null, pedido: "", saida: audio?.createMediaStreamDestination(),
+    limite: setTimeout(terminarAtend, 5 * 60000) };
+  misturarSom();
 }
 function quadroAtend(src) {
   const a = atend;
@@ -769,10 +801,11 @@ function quadroAtend(src) {
       a.tela = document.createElement("canvas");
       a.tela.width = img.width - img.width % 2; a.tela.height = img.height - img.height % 2;
       a.tela.getContext("2d").drawImage(img, 0, 0);
-      const tipo = ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
-      a.rec = new MediaRecorder(a.tela.captureStream(10), { videoBitsPerSecond: 1500000, ...(tipo && { mimeType: tipo }) });
+      const tipo = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
+      const fluxo = new MediaStream([...a.tela.captureStream(10).getVideoTracks(), ...(a.saida?.stream.getAudioTracks() || [])]);
+      a.rec = new MediaRecorder(fluxo, { videoBitsPerSecond: 1000000, audioBitsPerSecond: 48000, ...(tipo && { mimeType: tipo }) });
       a.rec.ondataavailable = e => a.partes.push(e.data);
-      a.rec.onstop = () => baixarVideo(a);
+      a.rec.onstop = () => guardarVideo(a);
       a.rec.start();
     }
     a.tela.getContext("2d").drawImage(img, 0, 0, a.tela.width, a.tela.height);
@@ -785,18 +818,58 @@ function terminarAtend() {
   clearTimeout(a.limite);
   if (a.rec?.state === "recording") a.rec.stop();
 }
-function baixarVideo(a) {
-  const tipo = a.rec.mimeType || "video/webm";
-  const d = new Date(), n = x => String(x).padStart(2, "0");
+/* ---------- Vídeos guardados dentro do aplicativo (sem aviso de download) ---------- */
+const DIAS_GUARDADOS = 7;
+let bancoVideos;
+const abrirVideos = () => bancoVideos ||= new Promise((ok, erro) => {
+  const r = indexedDB.open("videos-atendimento", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("videos", { keyPath: "t" });
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => erro(r.error);
+});
+async function noBancoDeVideos(acesso, fazer) {
+  const tx = (await abrirVideos()).transaction("videos", acesso);
+  const pedido = fazer(tx.objectStore("videos"));
+  return new Promise((ok, erro) => {
+    tx.oncomplete = () => ok(pedido.result);
+    tx.onerror = tx.onabort = () => erro(tx.error);
+  });
+}
+const apagarAntigos = () => noBancoDeVideos("readwrite",
+  s => s.delete(IDBKeyRange.upperBound(Date.now() - DIAS_GUARDADOS * 86400000)));
+
+async function guardarVideo(a) {
+  const v = { t: a.inicio, pedido: a.pedido, arquivo: new Blob(a.partes, { type: a.rec.mimeType || "video/webm" }) };
+  try {
+    await apagarAntigos();
+    await noBancoDeVideos("readwrite", s => s.put(v));
+    desenharGravacoes();
+  } catch (e) {
+    baixarVideo(v);   // sem espaço: melhor aparecer o download do que perder o vídeo
+    avisar("Sem espaço no aplicativo. O vídeo foi para os Downloads.");
+  }
+}
+function baixarVideo(v) {
+  const d = new Date(v.t), n = x => String(x).padStart(2, "0");
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob(a.partes, { type: tipo }));
-  link.download = `atendimento_${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())}_${n(d.getHours())}-${n(d.getMinutes())}-${n(d.getSeconds())}${a.pedido}.${tipo.includes("mp4") ? "mp4" : "webm"}`;
+  link.href = URL.createObjectURL(v.arquivo);
+  link.download = `atendimento_${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())}_${n(d.getHours())}-${n(d.getMinutes())}-${n(d.getSeconds())}${v.pedido}.${v.arquivo.type.includes("mp4") ? "mp4" : "webm"}`;
   document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+async function desenharGravacoes() {
+  const lista = await noBancoDeVideos("readonly", s => s.getAll());
+  $("lista-gravacoes").innerHTML = lista.reverse().map(v => `
+    <div class="card gravacao">
+      <b>${new Date(v.t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</b>
+      ${v.pedido ? " · Pedido " + esc(v.pedido.replace("_pedido", "#")) : ""} · ${(v.arquivo.size / 1048576).toFixed(1).replace(".", ",")} MB<br>
+      <button data-ver="${v.t}">▶ Ver</button><button data-baixar="${v.t}">⬇ Baixar</button><button data-excluir="${v.t}">🗑 Apagar</button>
+    </div>`).join("") || '<p class="sub">Nenhuma gravação ainda.</p>';
 }
 
 async function ligarBalcao() {
   peer = await abrirPeer(idLoja());
+  peer.on("call", receberSom);
   peer.on("connection", c => {
     c.on("open", () => { conexoes.add(c); $("link").hidden = true; c.send(pacote()); });
     c.on("close", () => { conexoes.delete(c); $("link").hidden = conexoes.size > 0; });
@@ -828,7 +901,7 @@ async function ligarCliente() {
   peer = await abrirPeer();
   peer.on("open", () => {
     conexao = peer.connect(idLoja(), { reliable: true });
-    conexao.on("open", () => { ligado = true; ultimoSinal = Date.now(); enviarCamera(); desenharPlaca(); });
+    conexao.on("open", () => { ligado = true; ultimoSinal = Date.now(); enviarCamera(); chamar(); desenharPlaca(); });
     conexao.on("data", m => {
       ultimoSinal = Date.now();
       if (m.t === "dados" && !FIREBASE_CONFIG.databaseURL) { Object.assign(dados, { produtos: m.produtos, meta: m.meta, pedidos: m.pedidos }); desenhar(); }
@@ -837,34 +910,69 @@ async function ligarCliente() {
   });
 }
 function vigiar() {
+  if (modo() === "cliente" && camera?.getVideoTracks()[0].readyState === "ended") ligarCamera();
   if (modo() !== "cliente" || !chaveLoja || Date.now() - ultimoSinal < 10000) return;
   ligado = false; desenharPlaca(); ligarCliente();
 }
+let abrindoCamera;
 async function ligarCamera() {
   try {
     if (camera?.getVideoTracks()[0].readyState === "ended") { camera = null; }
-    camera ||= await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 } } });
+    camera ||= await (abrindoCamera ||= navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 } } })
+      .finally(() => abrindoCamera = null));
     enviarCamera();
   }
   catch (e) { avisar("Câmera não liberada. Toque em Permitir."); }
 }
+/* ---------- Microfone do cliente: só durante o atendimento ---------- */
+let atendendo = false, microfone, chamada, fimDoSom;
+async function ligarMicrofone() {
+  atendendo = true;
+  clearTimeout(fimDoSom); fimDoSom = setTimeout(desligarMicrofone, 5 * 60000);
+  try {
+    // sem cancelamento de eco, a gravação pega também o que o balcão falar lá fora
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+    if (!atendendo || microfone) return mic.getTracks().forEach(t => t.stop());
+    microfone = mic;
+    chamar();
+  } catch (e) { avisar("Microfone não liberado. Toque em Permitir."); }
+}
+function chamar() {
+  if (!microfone || !ligado) return;
+  chamada?.close();
+  chamada = peer.call(idLoja(), microfone);
+}
+function desligarMicrofone() {
+  atendendo = false; clearTimeout(fimDoSom);
+  chamada?.close(); chamada = null;
+  microfone?.getTracks().forEach(t => t.stop()); microfone = null;
+}
+// liga a câmera e já pede as permissões, antes de chegar o primeiro cliente
+async function prepararCliente() {
+  manterLigada();
+  await ligarCamera();
+  try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); }
+  catch (e) { avisar("Microfone não liberado. Toque em Permitir."); }
+}
 const olho = document.createElement("video"), quadro = document.createElement("canvas");
 olho.muted = true; olho.playsInline = true;
 olho.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
-let envio;
+let envio, vez = 0;
 function enviarCamera() {
   if (!camera) return;
   if (!olho.isConnected) document.body.appendChild(olho);
   if (olho.srcObject !== camera) olho.srcObject = camera;
   olho.play().catch(() => {});
   envio ||= setInterval(() => {
+    // fora do atendimento manda menos imagens, para gastar menos internet e bateria
+    if (!atendendo && vez++ % 3) return;
     // se a internet atrasar, pula a foto em vez de acumular
     if (!ligado || !conexao?.open || !olho.videoWidth || conexao.dataChannel?.bufferedAmount > 150000) return;
-    const escala = Math.min(1, 640 / Math.max(olho.videoWidth, olho.videoHeight));
+    const escala = Math.min(1, (atendendo ? 640 : 480) / Math.max(olho.videoWidth, olho.videoHeight));
     quadro.width = Math.round(olho.videoWidth * escala);
     quadro.height = Math.round(olho.videoHeight * escala);
     quadro.getContext("2d").drawImage(olho, 0, 0, quadro.width, quadro.height);
-    conexao.send({ t: "foto", img: quadro.toDataURL("image/jpeg", 0.7) });
+    conexao.send({ t: "foto", img: quadro.toDataURL("image/jpeg", atendendo ? 0.7 : 0.6) });
   }, 100);
 }
 async function tocarAudio(bytes) {
@@ -884,11 +992,13 @@ async function gravarAudio() {
     gravador.ondataavailable = e => partes.push(e.data);
     gravador.onstop = async () => {
       mic.getTracks().forEach(t => t.stop());
+      somVivo.muted = false;
       b.textContent = "🎤"; b.classList.replace("verm", "verde");
       transmitir({ t: "audio", audio: await new Blob(partes).arrayBuffer() });
       avisar(conexoes.size ? "Áudio enviado." : "Cliente desconectado.");
     };
     gravador.start();
+    somVivo.muted = true;
     b.textContent = "⏹"; b.classList.replace("verde", "verm");
   } catch (e) { avisar("Libere o microfone para falar."); }
 }
@@ -1204,6 +1314,7 @@ function ligarEventos() {
     else if (d.pag) { pagamento = d.pag; desenharCliente(); falar(`Você escolheu ${d.pag}. Agora toque em Confirmar pagamento.`); $("finalizar").scrollIntoView(); apontar("#finalizar", "👇", true); }
     else if (b.id === "comecar") {
       $("boas-vindas").hidden = true;
+      ligarMicrofone();
       avisarAtend(true);
       somCliente ||= new (window.AudioContext || window.webkitAudioContext)(); somCliente.resume();
       manterLigada(); setTimeout(ligarCamera, 1500);
@@ -1226,7 +1337,8 @@ function ligarEventos() {
       novoAtendimento();
     }
     else if (d.aba) {
-      ["pedidos", "produtos", "relatorio", "vendas"].forEach(a => $("aba-" + a).hidden = a !== d.aba);
+      ["pedidos", "produtos", "relatorio", "vendas", "gravacoes"].forEach(a => $("aba-" + a).hidden = a !== d.aba);
+      if (d.aba === "gravacoes") desenharGravacoes(); else $("player").pause();
       document.querySelectorAll("[data-aba]").forEach(x => x.classList.toggle("ativo", x === b));
     }
     else if (d.editar) {
@@ -1285,11 +1397,39 @@ function ligarEventos() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (Ctx) audio = new Ctx();      // o navegador só libera som após um toque
     logado = true;
+    navigator.storage?.persist?.();   // pede ao celular para não apagar os vídeos sozinho
+    apagarAntigos().catch(() => {});
     ligarBalcao().catch(() => avisar("Sem internet para ligar os celulares."));
     manterLigada();
     $("login").hidden = true;
     $("painel").hidden = false;
     desenhar();
+  });
+
+  $("aba-gravacoes").addEventListener("click", async ev => {
+    const d = ev.target.closest("button")?.dataset;
+    const t = Number(d?.ver || d?.baixar || d?.excluir);
+    if (!t) return;
+    const player = $("player");
+    if (d.excluir) {
+      if (!confirm("Apagar esta gravação?")) return;
+      await noBancoDeVideos("readwrite", s => s.delete(t));
+      player.pause(); player.hidden = true;
+      return desenharGravacoes();
+    }
+    const v = await noBancoDeVideos("readonly", s => s.get(t));
+    if (!v) return;
+    if (d.baixar) return baixarVideo(v);
+    URL.revokeObjectURL(player.src);
+    player.src = URL.createObjectURL(v.arquivo); player.hidden = false;
+    player.play().catch(() => {}); player.scrollIntoView({ block: "end" });
+  });
+  // o vídeo gravado não traz a duração; isto faz a barra de tempo funcionar
+  $("player").addEventListener("loadedmetadata", ev => {
+    const p = ev.target;
+    if (p.duration !== Infinity) return;
+    p.addEventListener("timeupdate", () => { p.currentTime = 0; p.play().catch(() => {}); }, { once: true });
+    p.currentTime = 1e101;
   });
 
   $("form-produto").addEventListener("submit", salvarProduto);
@@ -1335,6 +1475,7 @@ function ligarEventos() {
     setInterval(alertar, 4000);
     setInterval(vigiar, 3000);
     if (modo() === "cliente") {
+      prepararCliente();
       if (chaveLoja) await ligarCliente();
       else avisar("Abra esta tela pelo link copiado no balcão.");
     }
