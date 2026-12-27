@@ -168,11 +168,14 @@
   body.balcao .lucro,body.balcao #previa-lucro,#relatorio td:last-child,#relatorio th:last-child{color:#0f8a4b;font-weight:800}
   button.pendente{animation:enviar .6s infinite alternate}
   @keyframes enviar{from{background:#e8710a;color:#fff}to{background:#ffd21f;color:#000;box-shadow:0 0 0 8px #ffd21f66}}
-  .calc{max-width:340px;margin:auto}
-  .calc output{display:block;text-align:right;font-size:2rem;font-weight:800;padding:8px;overflow-x:auto;white-space:nowrap}
-  .calc div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-  .calc button{padding:16px 0;font-size:1.4rem}
-  .calc [data-calc="="]{grid-row:span 2;background:var(--verde);color:#fff}
+  .pedido input[data-recebido]{font-size:1.6rem;font-weight:800}
+  .troco{color:var(--verm);font-size:2.2rem;font-weight:900;text-align:center;margin-top:8px}
+  body.cliente{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  html:has(body.cliente){overscroll-behavior:none}
+  body.cliente textarea,body.cliente input{user-select:text;-webkit-user-select:text}
+  #volta-tela{z-index:30;background:#08132b;color:#fff;text-align:center;font-size:2rem;font-weight:900}
+  #senha-tela{z-index:31}
+  #travar{position:fixed;right:10px;bottom:10px;z-index:32;background:#d63b3b;color:#fff}
 </style>
 </head>
 <body>
@@ -245,7 +248,6 @@
       <button data-aba="produtos">📦 Produtos</button>
       <button data-aba="relatorio">📊 Relatório do dia</button>
       <button data-aba="vendas">🧾 Relatório das vendas</button>
-      <button data-aba="calc">🧮 Calculadora</button>
       <button id="testar-som">🔔 Testar som</button>
     </nav>
 
@@ -278,10 +280,6 @@
       </div>
     </div>
 
-    <div id="aba-calc" hidden>
-      <div class="card calc"><output id="visor">0</output><div><button type="button" data-calc="C">C</button><button type="button" data-calc="⌫">⌫</button><button type="button" data-calc="÷">÷</button><button type="button" data-calc="×">×</button><button type="button" data-calc="7">7</button><button type="button" data-calc="8">8</button><button type="button" data-calc="9">9</button><button type="button" data-calc="−">−</button><button type="button" data-calc="4">4</button><button type="button" data-calc="5">5</button><button type="button" data-calc="6">6</button><button type="button" data-calc="+">+</button><button type="button" data-calc="1">1</button><button type="button" data-calc="2">2</button><button type="button" data-calc="3">3</button><button type="button" data-calc="=">=</button><button type="button" data-calc="0">0</button><button type="button" data-calc="00">00</button><button type="button" data-calc=",">,</button></div></div>
-    </div>
-
     <div id="aba-vendas" hidden>
       <div style="display:flex;gap:8px;margin-bottom:12px">
         <select id="periodo"><option value="dia">Dia</option><option value="semana">Semana</option><option value="mes">Mês</option></select>
@@ -303,6 +301,17 @@
     </div>
   </div>
 </section>
+
+<div class="overlay" id="volta-tela" hidden>👆<br>Toque para continuar</div>
+<div class="overlay" id="senha-tela" hidden>
+  <form class="card" id="form-tela">
+    <label for="pin-tela">Senha do administrador</label>
+    <input id="pin-tela" type="password" inputmode="numeric" autocomplete="off">
+    <button class="verde grande" style="margin-top:12px">Liberar tela</button>
+    <button type="button" id="fechar-senha" style="margin-top:8px;width:100%">Cancelar</button>
+  </form>
+</div>
+<button id="travar" hidden>🔒 Travar tela</button>
 
 <div id="aviso" hidden></div>
 
@@ -736,9 +745,40 @@ document.addEventListener("visibilitychange", manterLigada);
 document.addEventListener("click", manterLigada);
 // no cliente, o toque abre em tela cheia e a barra do link some
 document.addEventListener("click", () => {
-  if (location.hash !== "#cliente" || document.fullscreenElement) return;
+  if (location.hash !== "#cliente" || telaLiberada || document.fullscreenElement) return;
   document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
 });
+
+/* ---------- Trava da tela do cliente ----------
+   Segurar o canto de cima, à esquerda, por 3 segundos pede a senha. */
+let telaLiberada = false, segurando, toque;
+document.addEventListener("fullscreenchange", () => {
+  $("volta-tela").hidden = !!document.fullscreenElement || telaLiberada || modo() !== "cliente";
+});
+const soltar = () => clearTimeout(segurando);
+document.addEventListener("pointerdown", ev => {
+  soltar();
+  if (modo() !== "cliente" || ev.clientX > 90 || ev.clientY > 90) return;
+  toque = [ev.clientX, ev.clientY];
+  segurando = setTimeout(() => { $("pin-tela").value = ""; $("senha-tela").hidden = false; }, 3000);
+});
+document.addEventListener("pointermove", ev => { if (toque && Math.hypot(ev.clientX - toque[0], ev.clientY - toque[1]) > 20) soltar(); });
+document.addEventListener("pointerup", soltar);
+document.addEventListener("pointercancel", soltar);
+document.addEventListener("contextmenu", ev => { if (modo() === "cliente" && !telaLiberada) ev.preventDefault(); });
+function ligarTrava() {
+  $("form-tela").addEventListener("submit", ev => {
+    ev.preventDefault();
+    if ($("pin-tela").value !== SENHA_BALCAO) { $("pin-tela").value = ""; return avisar("Senha incorreta."); }
+    telaLiberada = true;
+    $("senha-tela").hidden = $("volta-tela").hidden = true;
+    $("travar").hidden = false;
+    if (document.fullscreenElement) document.exitFullscreen();
+  });
+  $("fechar-senha").onclick = () => $("senha-tela").hidden = true;
+  // o próprio toque no botão volta para a tela cheia
+  $("travar").onclick = () => { telaLiberada = false; $("travar").hidden = true; };
+}
 
 /* ---------- Ligação entre os dois celulares, câmera e áudio ---------- */
 const chaveLoja = CHAVE_LOJA;
@@ -771,8 +811,8 @@ function quadroAtend(src) {
       a.tela = document.createElement("canvas");
       a.tela.width = img.width - img.width % 2; a.tela.height = img.height - img.height % 2;
       a.tela.getContext("2d").drawImage(img, 0, 0);
-      const tipo = ["video/mp4;codecs=avc1.42E01E", "video/webm;codecs=vp8", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
-      a.rec = new MediaRecorder(a.tela.captureStream(5), { videoBitsPerSecond: 250000, ...(tipo && { mimeType: tipo }) });
+      const tipo = ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
+      a.rec = new MediaRecorder(a.tela.captureStream(10), { videoBitsPerSecond: 1500000, ...(tipo && { mimeType: tipo }) });
       a.rec.ondataavailable = e => a.partes.push(e.data);
       a.rec.onstop = () => baixarVideo(a);
       a.rec.start();
@@ -845,7 +885,7 @@ function vigiar() {
 async function ligarCamera() {
   try {
     if (camera?.getVideoTracks()[0].readyState === "ended") { camera = null; }
-    camera ||= await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } } });
+    camera ||= await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 } } });
     enviarCamera();
   }
   catch (e) { avisar("Câmera não liberada. Toque em Permitir."); }
@@ -861,12 +901,13 @@ function enviarCamera() {
   olho.play().catch(() => {});
   envio ||= setInterval(() => {
     // se a internet atrasar, pula a foto em vez de acumular
-    if (!ligado || !conexao?.open || !olho.videoWidth || conexao.dataChannel?.bufferedAmount > 30000) return;
-    quadro.width = 320;
-    quadro.height = Math.round(320 * olho.videoHeight / olho.videoWidth);
+    if (!ligado || !conexao?.open || !olho.videoWidth || conexao.dataChannel?.bufferedAmount > 150000) return;
+    const escala = Math.min(1, 640 / Math.max(olho.videoWidth, olho.videoHeight));
+    quadro.width = Math.round(olho.videoWidth * escala);
+    quadro.height = Math.round(olho.videoHeight * escala);
     quadro.getContext("2d").drawImage(olho, 0, 0, quadro.width, quadro.height);
-    conexao.send({ t: "foto", img: quadro.toDataURL("image/jpeg", 0.5) });
-  }, 200);
+    conexao.send({ t: "foto", img: quadro.toDataURL("image/jpeg", 0.7) });
+  }, 100);
 }
 async function tocarAudio(bytes) {
   if (!somCliente) return;
@@ -985,6 +1026,10 @@ function desenharPedidos() {
         <input type="file" accept="image/*" data-qr>
         <button data-enviar class="${imagensQR[id] ? "pendente" : ""}">${p.status === "pix_enviado" && !imagensQR[id] ? "✔ Enviado ao cliente" : "📤 Enviar Pagamento para o Cliente"}</button>
         ${p.status === "pix_enviado" ? '<p class="sub">✔ Enviado. Confira no banco antes de liberar.</p>' : ""}` : ""}
+      ${p.pagamento === "Dinheiro" ? `
+        <label>Valor recebido do cliente (R$)</label>
+        <input data-recebido inputmode="decimal" autocomplete="off" placeholder="Ex.: 20">
+        <div class="troco" aria-live="polite"></div>` : ""}
       <button class="verde" data-liberar>Concluir / Liberar Pedido</button>
       <button data-recusar>Cancelar pedido</button>`;
   });
@@ -1088,7 +1133,12 @@ function guardarFoto(id) {
   if (Date.now() - (ligarBalcao.ultimaFoto || 0) > 4000) return;
   const limite = Date.now() - 30 * 864e5;
   const lista = Object.entries(lerFotos()).filter(([, x]) => x.t > limite);
-  lista.push([id, { t: Date.now(), img: $("video").src }]);
+  const v = $("video");
+  if (!v.naturalWidth) return;
+  const c = document.createElement("canvas"), escala = Math.min(1, 320 / Math.max(v.naturalWidth, v.naturalHeight));
+  c.width = Math.round(v.naturalWidth * escala); c.height = Math.round(v.naturalHeight * escala);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  lista.push([id, { t: Date.now(), img: c.toDataURL("image/jpeg", 0.6) }]);
   try { localStorage.setItem("mercado_fotos", JSON.stringify(Object.fromEntries(lista.slice(-100)))); } catch (e) {}
 }
 function intervalo() {
@@ -1158,38 +1208,6 @@ async function copiarTexto(texto) {
   avisar("Copiado!");
 }
 
-/* ---------- Calculadora do balcão ---------- */
-let conta = "", pronto = false;
-function calcular(texto) {
-  let t = texto.replace(/,/g, ".").replace(/[+−×÷]$/, "");
-  const reduzir = ops => {
-    const re = new RegExp(`(^-?[\\d.]+|[\\d.]+)([${ops}])(-?[\\d.]+)`);
-    while (re.test(t)) t = t.replace(re, (_, a, op, b) => {
-      const x = Number(a), y = Number(b);
-      const r = op === "×" ? x * y : op === "÷" ? x / y : op === "+" ? x + y : x - y;
-      return String(Math.round(r * 1e6) / 1e6);
-    });
-  };
-  reduzir("×÷"); reduzir("+−");
-  return Number.isFinite(Number(t)) ? t.replace(".", ",") : "";
-}
-function teclaCalc(k) {
-  const operador = "+−×÷".includes(k);
-  if (conta.startsWith("-") && k === "⌫" && conta.length === 2) conta = "";
-  else if (k === "C") conta = "";
-  else if (k === "⌫") conta = conta.slice(0, -1);
-  else if (k === "=") conta = calcular(conta);
-  else if (operador) { if (conta) conta = conta.replace(/[+−×÷]$/, "") + k; }
-  else {
-    if (pronto) conta = "";
-    const atual = conta.split(/[+−×÷]/).pop();
-    if (k !== ",") conta += k;
-    else if (!atual.includes(",")) conta += atual ? "," : "0,";
-  }
-  pronto = k === "=";
-  $("visor").textContent = conta || "0";
-}
-
 /* =====================================================================
    7) NAVEGAÇÃO, EVENTOS E INÍCIO
    ===================================================================== */
@@ -1249,9 +1267,8 @@ function ligarEventos() {
       if (p && p.status === "novo") await banco.salvar("pedidos", meuPedido, { ...p, status: "cancelado" });
       novoAtendimento();
     }
-    else if (d.calc) teclaCalc(d.calc);
     else if (d.aba) {
-      ["pedidos", "produtos", "relatorio", "vendas", "calc"].forEach(a => $("aba-" + a).hidden = a !== d.aba);
+      ["pedidos", "produtos", "relatorio", "vendas"].forEach(a => $("aba-" + a).hidden = a !== d.aba);
       document.querySelectorAll("[data-aba]").forEach(x => x.classList.toggle("ativo", x === b));
     }
     else if (d.editar) {
@@ -1282,6 +1299,16 @@ function ligarEventos() {
         `\nTotal para repor: ${dinheiro(r.custo)}`);
     }
     else acaoPedido(b);
+  });
+
+  // Troco: calculado enquanto o balconista digita
+  $("lista-pedidos").addEventListener("input", ev => {
+    if (!ev.target.hasAttribute("data-recebido")) return;
+    const cartao = ev.target.closest(".pedido"), p = dados.pedidos[cartao.dataset.id];
+    const saida = cartao.querySelector(".troco"), recebido = paraCentavos(ev.target.value);
+    saida.textContent = !p || isNaN(recebido) ? ""
+      : recebido < p.total ? `Faltam ${dinheiro(p.total - recebido)}`
+      : `Troco: ${dinheiro(recebido - p.total)}`;
   });
 
   // QR Code anexado pelo balconista
@@ -1320,6 +1347,7 @@ function ligarEventos() {
   $("data-rel").value = $("data-vendas").value = diaLocal(Date.now());
   $("periodo").onchange = $("data-vendas").onchange = desenharVendas;
   $("p-categoria").innerHTML = CATEGORIAS.map(c => `<option${c === "Outros" ? " selected" : ""}>${c}</option>`).join("");
+  ligarTrava();
   ligarEventos();
   const aoMudar = (c, valor) => { dados[c] = valor; if (banco) desenhar(); };
   // o aparelho do cliente não baixa os custos nem as vendas
