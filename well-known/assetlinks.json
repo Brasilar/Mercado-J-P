@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.brasilar.twa",
+        "sha256_cert_fingerprints": ["04:EA:20:C8:5A:7E:D9:E3:84:38:A4:9F:42:4E:B4:A7:3D:D6:F7:7E:DE:65:53:DF:27:BC:CE:89:7C:22:07:87"]
+      }
+    }]
