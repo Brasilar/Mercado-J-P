@@ -169,6 +169,7 @@
   body.balcao .lucro,body.balcao #previa-lucro,#relatorio td:last-child,#relatorio th:last-child{color:#0f8a4b;font-weight:800}
   button.pendente{animation:enviar .6s infinite alternate}
   @keyframes enviar{from{background:#e8710a;color:#fff}to{background:#ffd21f;color:#000;box-shadow:0 0 0 8px #ffd21f66}}
+  .troco{font-size:1.6rem;font-weight:800;margin:6px 0}
 </style>
 </head>
 <body>
@@ -722,9 +723,17 @@ async function manterLigada() {
 document.addEventListener("visibilitychange", manterLigada);
 // tela cheia no primeiro toque: esconde a barra do link
 document.addEventListener("click", ev => {
-  if (document.fullscreenElement || ev.target.closest("input, label, select, textarea")) return;
+  if (document.fullscreenElement || !ev.target.closest("#comecar")) return;
   document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
 }, true);
+// calculadora de troco (valores em centavos)
+document.addEventListener("input", ev => {
+  const total = ev.target.dataset?.recebido;
+  if (total === undefined) return;
+  const pago = Math.round(parseFloat(ev.target.value.replace(/\./g, "").replace(",", ".")) * 100);
+  const falta = Number(total) - pago;
+  ev.target.nextElementSibling.textContent = !pago ? "" : falta > 0 ? `Faltam ${dinheiro(falta)}` : `Troco: ${dinheiro(-falta)}`;
+});
 manterLigada();
 setInterval(manterLigada, 10000);
 document.addEventListener("click", manterLigada);
@@ -931,6 +940,7 @@ function desenharPedidos() {
         <input type="file" accept="image/*" data-qr>
         <button data-enviar class="${imagensQR[id] ? "pendente" : ""}">${p.status === "pix_enviado" && !imagensQR[id] ? "✔ Enviado ao cliente" : "📤 Enviar Pagamento para o Cliente"}</button>
         ${p.status === "pix_enviado" ? '<p class="sub">✔ Enviado. Confira no banco antes de liberar.</p>' : ""}` : ""}
+      ${p.pagamento === "Dinheiro" ? `<label>Valor recebido (R$)</label><input data-recebido="${Number(p.total)}" inputmode="decimal" placeholder="Ex.: 50,00"><p class="troco"></p>` : ""}
       <button class="verde" data-liberar>Concluir / Liberar Pedido</button>
       <button data-recusar>Cancelar pedido</button>`;
   });
@@ -1249,6 +1259,7 @@ function ligarEventos() {
         if (!ligado) { avisar("Sem ligação com o balcão. Aguarde."); throw new Error("offline"); }
         conexao.send({ t: "salvar", c, id, v }); dados[c][id] = v;
       } };
+      window.addEventListener("hashchange", () => location.reload());
       $("status").textContent = "";
     } else {
       const local = bancoLocal(aoMudar);
@@ -1262,6 +1273,7 @@ function ligarEventos() {
     setInterval(alertar, 4000);
     setInterval(vigiar, 3000);
     if (modo() === "cliente") {
+      ligarCamera();
       if (chaveLoja) await ligarCliente();
       else avisar("Abra esta tela pelo link copiado no balcão.");
     }
