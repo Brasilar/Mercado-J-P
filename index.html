@@ -720,6 +720,11 @@ async function manterLigada() {
   try { trava = await navigator.wakeLock?.request("screen"); } catch (e) {}
 }
 document.addEventListener("visibilitychange", manterLigada);
+// tela cheia no primeiro toque: esconde a barra do link
+document.addEventListener("click", ev => {
+  if (document.fullscreenElement || ev.target.closest("input, label, select, textarea")) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
+}, true);
 manterLigada();
 setInterval(manterLigada, 10000);
 document.addEventListener("click", manterLigada);
