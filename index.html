@@ -173,9 +173,6 @@
   body.cliente{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   html:has(body.cliente){overscroll-behavior:none}
   body.cliente textarea,body.cliente input{user-select:text;-webkit-user-select:text}
-  #volta-tela{z-index:30;background:#08132b;color:#fff;text-align:center;font-size:2rem;font-weight:900}
-  #senha-tela{z-index:31}
-  #travar{position:fixed;right:10px;bottom:10px;z-index:32;background:#d63b3b;color:#fff}
 </style>
 </head>
 <body>
@@ -301,17 +298,6 @@
     </div>
   </div>
 </section>
-
-<div class="overlay" id="volta-tela" hidden>👆<br>Toque para continuar</div>
-<div class="overlay" id="senha-tela" hidden>
-  <form class="card" id="form-tela">
-    <label for="pin-tela">Senha do administrador</label>
-    <input id="pin-tela" type="password" inputmode="numeric" autocomplete="off">
-    <button class="verde grande" style="margin-top:12px">Liberar tela</button>
-    <button type="button" id="fechar-senha" style="margin-top:8px;width:100%">Cancelar</button>
-  </form>
-</div>
-<button id="travar" hidden>🔒 Travar tela</button>
 
 <div id="aviso" hidden></div>
 
@@ -745,40 +731,12 @@ document.addEventListener("visibilitychange", manterLigada);
 document.addEventListener("click", manterLigada);
 // no cliente, o toque abre em tela cheia e a barra do link some
 document.addEventListener("click", () => {
-  if (location.hash !== "#cliente" || telaLiberada || document.fullscreenElement) return;
+  if (location.hash !== "#cliente" || document.fullscreenElement) return;
   document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
 });
 
-/* ---------- Trava da tela do cliente ----------
-   Segurar o canto de cima, à esquerda, por 3 segundos pede a senha. */
-let telaLiberada = false, segurando, toque;
-document.addEventListener("fullscreenchange", () => {
-  $("volta-tela").hidden = !!document.fullscreenElement || telaLiberada || modo() !== "cliente";
-});
-const soltar = () => clearTimeout(segurando);
-document.addEventListener("pointerdown", ev => {
-  soltar();
-  if (modo() !== "cliente" || ev.clientX > 90 || ev.clientY > 90) return;
-  toque = [ev.clientX, ev.clientY];
-  segurando = setTimeout(() => { $("pin-tela").value = ""; $("senha-tela").hidden = false; }, 3000);
-});
-document.addEventListener("pointermove", ev => { if (toque && Math.hypot(ev.clientX - toque[0], ev.clientY - toque[1]) > 20) soltar(); });
-document.addEventListener("pointerup", soltar);
-document.addEventListener("pointercancel", soltar);
-document.addEventListener("contextmenu", ev => { if (modo() === "cliente" && !telaLiberada) ev.preventDefault(); });
-function ligarTrava() {
-  $("form-tela").addEventListener("submit", ev => {
-    ev.preventDefault();
-    if ($("pin-tela").value !== SENHA_BALCAO) { $("pin-tela").value = ""; return avisar("Senha incorreta."); }
-    telaLiberada = true;
-    $("senha-tela").hidden = $("volta-tela").hidden = true;
-    $("travar").hidden = false;
-    if (document.fullscreenElement) document.exitFullscreen();
-  });
-  $("fechar-senha").onclick = () => $("senha-tela").hidden = true;
-  // o próprio toque no botão volta para a tela cheia
-  $("travar").onclick = () => { telaLiberada = false; $("travar").hidden = true; };
-}
+// no cliente, segurar o dedo não abre o menu do navegador (salvar ou compartilhar imagem)
+document.addEventListener("contextmenu", ev => { if (modo() === "cliente") ev.preventDefault(); });
 
 /* ---------- Ligação entre os dois celulares, câmera e áudio ---------- */
 const chaveLoja = CHAVE_LOJA;
@@ -1347,7 +1305,6 @@ function ligarEventos() {
   $("data-rel").value = $("data-vendas").value = diaLocal(Date.now());
   $("periodo").onchange = $("data-vendas").onchange = desenharVendas;
   $("p-categoria").innerHTML = CATEGORIAS.map(c => `<option${c === "Outros" ? " selected" : ""}>${c}</option>`).join("");
-  ligarTrava();
   ligarEventos();
   const aoMudar = (c, valor) => { dados[c] = valor; if (banco) desenhar(); };
   // o aparelho do cliente não baixa os custos nem as vendas
