@@ -606,6 +606,11 @@ async function mostrarQR(p) {
 const FRASE = "Olhe para cima para ver o produto. Arraste para cima para ver o próximo. Escolha seu produto e a forma de pagamento.";
 
 function falar(texto = FRASE, fim) {
+  if (window.fully) {                       // app de totem Fully Kiosk
+    fully.textToSpeech(texto, "pt_BR");
+    if (fim) setTimeout(fim, 1200 + texto.length * 75);
+    return;
+  }
   if (!window.speechSynthesis) return avisar("Este navegador não tem voz.");
   if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
   const fala = new SpeechSynthesisUtterance(texto);
@@ -709,6 +714,7 @@ function narrar(texto) {
   li.textContent = new Date().toLocaleTimeString("pt-BR") + " - " + texto;
   $("registro").prepend(li);
   while ($("registro").children.length > 30) $("registro").lastChild.remove();
+  if (window.fully) return fully.textToSpeech(texto, "pt_BR");
   if (!window.speechSynthesis) return;
   const f = new SpeechSynthesisUtterance(texto); f.lang = "pt-BR";
   speechSynthesis.speak(f);          // entra na fila, sem cortar a frase anterior
@@ -725,6 +731,11 @@ document.addEventListener("visibilitychange", manterLigada);
 document.addEventListener("click", ev => {
   if (document.fullscreenElement || !ev.target.closest("#comecar")) return;
   document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
+}, true);
+document.addEventListener("click", () => {
+  if (modo() !== "cliente") return;
+  somCliente ||= new (window.AudioContext || window.webkitAudioContext)();
+  somCliente.resume();
 }, true);
 // calculadora de troco (valores em centavos)
 document.addEventListener("input", ev => {
@@ -797,17 +808,30 @@ function vigiar() {
   if (modo() !== "cliente" || !chaveLoja || Date.now() - ultimoSinal < 10000) return;
   ligado = false; desenharPlaca(); ligarCliente();
 }
+let erroCamera = "";
+function mostrarErroCamera() {
+  let b = $("erro-camera");
+  if (!b) {
+    b = document.createElement("button");
+    b.id = "erro-camera"; b.className = "verm";
+    b.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:30";
+    b.onclick = ligarCamera;
+    document.body.appendChild(b);
+  }
+  b.textContent = `📷 Câmera sem acesso (${erroCamera}). Toque aqui.`;
+}
 async function ligarCamera() {
   try {
     if (camera?.getVideoTracks()[0].readyState === "ended") { camera = null; }
     camera ||= await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } } });
     enviarCamera();
   }
-  catch (e) { avisar("Câmera não liberada. Toque em Permitir."); }
+  catch (e) { erroCamera = e.name || "indisponível"; return mostrarErroCamera(); }
+  erroCamera = ""; $("erro-camera")?.remove();
 }
 const olho = document.createElement("video"), quadro = document.createElement("canvas");
 olho.muted = true; olho.playsInline = true;
-olho.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+olho.style.cssText = "position:fixed;right:0;bottom:0;width:96px;height:72px;opacity:.02;z-index:40;pointer-events:none";
 let envio;
 function enviarCamera() {
   if (!camera) return;
@@ -824,7 +848,7 @@ function enviarCamera() {
   }, 200);
 }
 async function tocarAudio(bytes) {
-  if (!somCliente) return;
+  if (!somCliente) return avisar("Toque na tela para ouvir o balcão.");
   window.speechSynthesis?.cancel();
   const fonte = somCliente.createBufferSource();
   fonte.buffer = await somCliente.decodeAudioData(new Uint8Array(bytes).slice().buffer);
