@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Mercado - Autoatendimento</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap">
 <style>
@@ -166,6 +168,11 @@
   body.balcao .lucro,body.balcao #previa-lucro,#relatorio td:last-child,#relatorio th:last-child{color:#0f8a4b;font-weight:800}
   button.pendente{animation:enviar .6s infinite alternate}
   @keyframes enviar{from{background:#e8710a;color:#fff}to{background:#ffd21f;color:#000;box-shadow:0 0 0 8px #ffd21f66}}
+  .calc{max-width:340px;margin:auto}
+  .calc output{display:block;text-align:right;font-size:2rem;font-weight:800;padding:8px;overflow-x:auto;white-space:nowrap}
+  .calc div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .calc button{padding:16px 0;font-size:1.4rem}
+  .calc [data-calc="="]{grid-row:span 2;background:var(--verde);color:#fff}
 </style>
 </head>
 <body>
@@ -238,6 +245,7 @@
       <button data-aba="produtos">📦 Produtos</button>
       <button data-aba="relatorio">📊 Relatório do dia</button>
       <button data-aba="vendas">🧾 Relatório das vendas</button>
+      <button data-aba="calc">🧮 Calculadora</button>
       <button id="testar-som">🔔 Testar som</button>
     </nav>
 
@@ -268,6 +276,10 @@
         </form>
         <div id="lista-produtos"></div>
       </div>
+    </div>
+
+    <div id="aba-calc" hidden>
+      <div class="card calc"><output id="visor">0</output><div><button type="button" data-calc="C">C</button><button type="button" data-calc="⌫">⌫</button><button type="button" data-calc="÷">÷</button><button type="button" data-calc="×">×</button><button type="button" data-calc="7">7</button><button type="button" data-calc="8">8</button><button type="button" data-calc="9">9</button><button type="button" data-calc="−">−</button><button type="button" data-calc="4">4</button><button type="button" data-calc="5">5</button><button type="button" data-calc="6">6</button><button type="button" data-calc="+">+</button><button type="button" data-calc="1">1</button><button type="button" data-calc="2">2</button><button type="button" data-calc="3">3</button><button type="button" data-calc="=">=</button><button type="button" data-calc="0">0</button><button type="button" data-calc="00">00</button><button type="button" data-calc=",">,</button></div></div>
     </div>
 
     <div id="aba-vendas" hidden>
@@ -302,6 +314,9 @@
 
 // Senha da tela do balconista
 const SENHA_BALCAO = "1234";
+
+// Código fixo da loja: é ele que mantém o link do cliente sempre igual. NÃO MUDE.
+const CHAVE_LOJA = "jp-7f3kq9x2mv8r4tnb";
 
 // Para usar DOIS APARELHOS, cole aqui os dados do seu projeto Firebase.
 // Deixando vazio, funciona em modo teste (duas abas no mesmo aparelho).
@@ -719,10 +734,16 @@ async function manterLigada() {
 }
 document.addEventListener("visibilitychange", manterLigada);
 document.addEventListener("click", manterLigada);
+// no cliente, o toque abre em tela cheia e a barra do link some
+document.addEventListener("click", () => {
+  if (location.hash !== "#cliente" || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
+});
 
 /* ---------- Ligação entre os dois celulares, câmera e áudio ---------- */
-const parametros = new URLSearchParams(location.search);
-let chaveLoja = parametros.get("loja") || localStorage.getItem("mercado_loja");
+const chaveLoja = CHAVE_LOJA;
+// esconde o "?loja=..." dos links antigos
+if (location.search) history.replaceState(null, "", location.pathname + location.hash);
 let peer, conexao, camera, ligado = false, ultimoSinal = 0, somCliente;
 const conexoes = new Set();
 const idLoja = () => "mercado-balcao-" + chaveLoja;
@@ -777,11 +798,10 @@ function baixarVideo(a) {
 }
 
 async function ligarBalcao() {
-  if (!chaveLoja) { chaveLoja = novoId() + novoId(); localStorage.setItem("mercado_loja", chaveLoja); }
   peer = await abrirPeer(idLoja());
   peer.on("connection", c => {
-    c.on("open", () => { conexoes.add(c); c.send(pacote()); });
-    c.on("close", () => conexoes.delete(c));
+    c.on("open", () => { conexoes.add(c); $("link").hidden = true; c.send(pacote()); });
+    c.on("close", () => { conexoes.delete(c); $("link").hidden = conexoes.size > 0; });
     c.on("data", async m => {
       if (m.t === "foto") {
         if (!String(m.img).startsWith("data:image/jpeg")) return;
@@ -1138,6 +1158,38 @@ async function copiarTexto(texto) {
   avisar("Copiado!");
 }
 
+/* ---------- Calculadora do balcão ---------- */
+let conta = "", pronto = false;
+function calcular(texto) {
+  let t = texto.replace(/,/g, ".").replace(/[+−×÷]$/, "");
+  const reduzir = ops => {
+    const re = new RegExp(`(^-?[\\d.]+|[\\d.]+)([${ops}])(-?[\\d.]+)`);
+    while (re.test(t)) t = t.replace(re, (_, a, op, b) => {
+      const x = Number(a), y = Number(b);
+      const r = op === "×" ? x * y : op === "÷" ? x / y : op === "+" ? x + y : x - y;
+      return String(Math.round(r * 1e6) / 1e6);
+    });
+  };
+  reduzir("×÷"); reduzir("+−");
+  return Number.isFinite(Number(t)) ? t.replace(".", ",") : "";
+}
+function teclaCalc(k) {
+  const operador = "+−×÷".includes(k);
+  if (conta.startsWith("-") && k === "⌫" && conta.length === 2) conta = "";
+  else if (k === "C") conta = "";
+  else if (k === "⌫") conta = conta.slice(0, -1);
+  else if (k === "=") conta = calcular(conta);
+  else if (operador) { if (conta) conta = conta.replace(/[+−×÷]$/, "") + k; }
+  else {
+    if (pronto) conta = "";
+    const atual = conta.split(/[+−×÷]/).pop();
+    if (k !== ",") conta += k;
+    else if (!atual.includes(",")) conta += atual ? "," : "0,";
+  }
+  pronto = k === "=";
+  $("visor").textContent = conta || "0";
+}
+
 /* =====================================================================
    7) NAVEGAÇÃO, EVENTOS E INÍCIO
    ===================================================================== */
@@ -1186,7 +1238,7 @@ function ligarEventos() {
     else if (b.id === "voltar") { $("tela-pag").hidden = true; falar("Escolha seus produtos e toque em Continuar."); }
     else if (b.id === "falar-cliente") gravarAudio();
     else if (b.id === "loja") await banco.salvar("meta", "aberta", !aberta());
-    else if (b.id === "link") copiarTexto(`${location.origin}${location.pathname}?loja=${chaveLoja}#cliente`);
+    else if (b.id === "link") copiarTexto(`${location.origin}${location.pathname}#cliente`);
     else if (b.id === "testar-som") alertaSonoro();
     else if (b.id === "finalizar") finalizarPedido();
     else if (b.hasAttribute("data-novo")) novoAtendimento();
@@ -1197,8 +1249,9 @@ function ligarEventos() {
       if (p && p.status === "novo") await banco.salvar("pedidos", meuPedido, { ...p, status: "cancelado" });
       novoAtendimento();
     }
+    else if (d.calc) teclaCalc(d.calc);
     else if (d.aba) {
-      ["pedidos", "produtos", "relatorio", "vendas"].forEach(a => $("aba-" + a).hidden = a !== d.aba);
+      ["pedidos", "produtos", "relatorio", "vendas", "calc"].forEach(a => $("aba-" + a).hidden = a !== d.aba);
       document.querySelectorAll("[data-aba]").forEach(x => x.classList.toggle("ativo", x === b));
     }
     else if (d.editar) {
